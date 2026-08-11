@@ -1,5 +1,7 @@
 package dev.reasonix.mygo.config;
 
+import java.util.Objects;
+
 /**
  * Immutable client-owned presentation preferences.
  *
@@ -10,6 +12,7 @@ public record ClientAppearanceConfig(
 		int formatVersion,
 		boolean appearanceEnabled,
 		boolean csCrosshairEnabled,
+		CsCrosshairConfig csCrosshair,
 		boolean vanillaCrosshairDynamicSpreadEnabled,
 		boolean centerDotEnabled,
 		boolean blockTargetFrameEnabled,
@@ -28,6 +31,7 @@ public record ClientAppearanceConfig(
 
 	public ClientAppearanceConfig {
 		ConfigFormat.requireCurrent(formatVersion);
+		Objects.requireNonNull(csCrosshair, "csCrosshair");
 		if (!Float.isFinite(frameWidthMultiplier) || frameWidthMultiplier <= 0.0F) {
 			throw new IllegalArgumentException(
 					"frameWidthMultiplier must be finite and greater than zero"
@@ -55,6 +59,7 @@ public record ClientAppearanceConfig(
 				ConfigFormat.CURRENT_VERSION,
 				true,
 				false,
+				CsCrosshairConfig.defaults(),
 				true,
 				false,
 				true,

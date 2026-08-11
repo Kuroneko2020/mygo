@@ -64,6 +64,7 @@ class ConfigModelsTest {
 		assertEquals(ConfigFormat.CURRENT_VERSION, config.formatVersion());
 		assertTrue(config.appearanceEnabled());
 		assertFalse(config.csCrosshairEnabled());
+		assertEquals(CsCrosshairConfig.defaults(), config.csCrosshair());
 		assertTrue(config.vanillaCrosshairDynamicSpreadEnabled());
 		assertFalse(config.centerDotEnabled());
 		assertTrue(config.blockTargetFrameEnabled());
@@ -76,6 +77,94 @@ class ConfigModelsTest {
 		assertEquals(0xEEFF5555, config.rejectedMarkerColor());
 		assertTrue(config.counterStopSoundEnabled());
 		assertEquals(1.0, config.counterStopSoundVolume());
+	}
+
+	@Test
+	void csCrosshairDefaultsMatchTheFrozenStageElevenContract() {
+		CsCrosshairConfig config = CsCrosshairConfig.defaults();
+
+		assertEquals(CsCrosshairStyle.STYLE_2_SPLIT, config.style());
+		assertEquals(4.0, config.length());
+		assertEquals(1.0, config.thickness());
+		assertEquals(3.0, config.gap());
+		assertFalse(config.tStyle());
+		assertFalse(config.centerDot());
+		assertEquals(1.0, config.centerDotSize());
+		assertEquals(0xFF00FF00, config.colorArgb());
+		assertTrue(config.outline());
+		assertEquals(1.0, config.outlineThickness());
+	}
+
+	@Test
+	void csCrosshairRejectsNullStyleAndInvalidNumericFields() {
+		CsCrosshairConfig defaults = CsCrosshairConfig.defaults();
+
+		assertThrows(NullPointerException.class, () -> new CsCrosshairConfig(
+				null,
+				defaults.length(),
+				defaults.thickness(),
+				defaults.gap(),
+				defaults.tStyle(),
+				defaults.centerDot(),
+				defaults.centerDotSize(),
+				defaults.colorArgb(),
+				defaults.outline(),
+				defaults.outlineThickness()
+		));
+
+		assertRejectsLength(Double.NaN);
+		assertRejectsLength(Double.POSITIVE_INFINITY);
+		assertRejectsLength(0.49);
+		assertRejectsLength(32.01);
+		assertRejectsThickness(Double.NaN);
+		assertRejectsThickness(Double.NEGATIVE_INFINITY);
+		assertRejectsThickness(0.99);
+		assertRejectsThickness(8.01);
+		assertRejectsGap(Double.NaN);
+		assertRejectsGap(Double.POSITIVE_INFINITY);
+		assertRejectsGap(-8.01);
+		assertRejectsGap(32.01);
+		assertRejectsCenterDotSize(Double.NaN);
+		assertRejectsCenterDotSize(Double.POSITIVE_INFINITY);
+		assertRejectsCenterDotSize(0.99);
+		assertRejectsCenterDotSize(8.01);
+		assertRejectsOutlineThickness(Double.NaN);
+		assertRejectsOutlineThickness(Double.POSITIVE_INFINITY);
+		assertRejectsOutlineThickness(0.99);
+		assertRejectsOutlineThickness(4.01);
+	}
+
+	@Test
+	void csCrosshairAcceptsEveryInclusiveNumericBoundaryAndArgbBitPattern() {
+		CsCrosshairConfig minimum = new CsCrosshairConfig(
+				CsCrosshairStyle.STYLE_3_DYNAMIC,
+				0.5,
+				1.0,
+				-8.0,
+				true,
+				true,
+				1.0,
+				Integer.MIN_VALUE,
+				false,
+				1.0
+		);
+		CsCrosshairConfig maximum = new CsCrosshairConfig(
+				CsCrosshairStyle.STYLE_5_LEGACY,
+				32.0,
+				8.0,
+				32.0,
+				false,
+				false,
+				8.0,
+				Integer.MAX_VALUE,
+				true,
+				4.0
+		);
+
+		assertEquals(-8.0, minimum.gap());
+		assertEquals(Integer.MIN_VALUE, minimum.colorArgb());
+		assertEquals(32.0, maximum.length());
+		assertEquals(Integer.MAX_VALUE, maximum.colorArgb());
 	}
 
 	@Test
@@ -95,7 +184,7 @@ class ConfigModelsTest {
 		assertThrows(
 				IllegalArgumentException.class,
 				() -> new GameplayConfig(
-						2,
+						3,
 						true,
 						true,
 						true,
@@ -105,11 +194,25 @@ class ConfigModelsTest {
 		);
 		assertThrows(
 				NullPointerException.class,
-				() -> new GameplayConfig(1, true, true, true, null, defaults.blockTarget())
+				() -> new GameplayConfig(
+						ConfigFormat.CURRENT_VERSION,
+						true,
+						true,
+						true,
+						null,
+						defaults.blockTarget()
+				)
 		);
 		assertThrows(
 				NullPointerException.class,
-				() -> new GameplayConfig(1, true, true, true, defaults.accuracy(), null)
+				() -> new GameplayConfig(
+						ConfigFormat.CURRENT_VERSION,
+						true,
+						true,
+						true,
+						defaults.accuracy(),
+						null
+				)
 		);
 	}
 
@@ -119,50 +222,51 @@ class ConfigModelsTest {
 
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, 0.0F, 0.12, 1.0)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, 0.0F, 0.12, 1.0)
 		);
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, Float.NaN, 0.12, 1.0)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, Float.NaN, 0.12, 1.0)
 		);
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, Float.POSITIVE_INFINITY, 0.12, 1.0)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, Float.POSITIVE_INFINITY, 0.12, 1.0)
 		);
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, 1.0F, 0.0, 1.0)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, 1.0F, 0.0, 1.0)
 		);
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, 1.0F, Double.NaN, 1.0)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, 1.0F, Double.NaN, 1.0)
 		);
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, 1.0F, 2.01, 1.0)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, 1.0F, 2.01, 1.0)
 		);
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, 1.0F, 0.12, -0.01)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, 1.0F, 0.12, -0.01)
 		);
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, 1.0F, 0.12, 1.01)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, 1.0F, 0.12, 1.01)
 		);
 		assertThrows(
 				IllegalArgumentException.class,
-				() -> copyAppearance(defaults, 1, 1.0F, 0.12, Double.POSITIVE_INFINITY)
+				() -> copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, 1.0F, 0.12, Double.POSITIVE_INFINITY)
 		);
 		assertEquals(
 				2.0,
-				copyAppearance(defaults, 1, 1.0F, 2.0, 1.0)
+				copyAppearance(defaults, ConfigFormat.CURRENT_VERSION, 1.0F, 2.0, 1.0)
 						.actionMarkerDurationSeconds()
 		);
 
 		ClientAppearanceConfig allColorBits = new ClientAppearanceConfig(
-				1,
+				ConfigFormat.CURRENT_VERSION,
 				defaults.appearanceEnabled(),
 				defaults.csCrosshairEnabled(),
+				defaults.csCrosshair(),
 				defaults.vanillaCrosshairDynamicSpreadEnabled(),
 				defaults.centerDotEnabled(),
 				defaults.blockTargetFrameEnabled(),
@@ -216,6 +320,7 @@ class ConfigModelsTest {
 				formatVersion,
 				source.appearanceEnabled(),
 				source.csCrosshairEnabled(),
+				source.csCrosshair(),
 				source.vanillaCrosshairDynamicSpreadEnabled(),
 				source.centerDotEnabled(),
 				source.blockTargetFrameEnabled(),
@@ -228,6 +333,68 @@ class ConfigModelsTest {
 				source.rejectedMarkerColor(),
 				source.counterStopSoundEnabled(),
 				soundVolume
+		);
+	}
+
+	private static void assertRejectsLength(double value) {
+		CsCrosshairConfig defaults = CsCrosshairConfig.defaults();
+		assertThrows(IllegalArgumentException.class, () -> copyCrosshair(
+				defaults, value, defaults.thickness(), defaults.gap(),
+				defaults.centerDotSize(), defaults.outlineThickness()
+		));
+	}
+
+	private static void assertRejectsThickness(double value) {
+		CsCrosshairConfig defaults = CsCrosshairConfig.defaults();
+		assertThrows(IllegalArgumentException.class, () -> copyCrosshair(
+				defaults, defaults.length(), value, defaults.gap(),
+				defaults.centerDotSize(), defaults.outlineThickness()
+		));
+	}
+
+	private static void assertRejectsGap(double value) {
+		CsCrosshairConfig defaults = CsCrosshairConfig.defaults();
+		assertThrows(IllegalArgumentException.class, () -> copyCrosshair(
+				defaults, defaults.length(), defaults.thickness(), value,
+				defaults.centerDotSize(), defaults.outlineThickness()
+		));
+	}
+
+	private static void assertRejectsCenterDotSize(double value) {
+		CsCrosshairConfig defaults = CsCrosshairConfig.defaults();
+		assertThrows(IllegalArgumentException.class, () -> copyCrosshair(
+				defaults, defaults.length(), defaults.thickness(), defaults.gap(),
+				value, defaults.outlineThickness()
+		));
+	}
+
+	private static void assertRejectsOutlineThickness(double value) {
+		CsCrosshairConfig defaults = CsCrosshairConfig.defaults();
+		assertThrows(IllegalArgumentException.class, () -> copyCrosshair(
+				defaults, defaults.length(), defaults.thickness(), defaults.gap(),
+				defaults.centerDotSize(), value
+		));
+	}
+
+	private static CsCrosshairConfig copyCrosshair(
+			CsCrosshairConfig source,
+			double length,
+			double thickness,
+			double gap,
+			double centerDotSize,
+			double outlineThickness
+	) {
+		return new CsCrosshairConfig(
+				source.style(),
+				length,
+				thickness,
+				gap,
+				source.tStyle(),
+				source.centerDot(),
+				centerDotSize,
+				source.colorArgb(),
+				source.outline(),
+				outlineThickness
 		);
 	}
 }

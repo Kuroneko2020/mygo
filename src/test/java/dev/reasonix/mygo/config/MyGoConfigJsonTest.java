@@ -23,10 +23,23 @@ class MyGoConfigJsonTest {
 
 	@Test
 	void clientAppearanceRoundTripsIndependently() throws Exception {
+		CsCrosshairConfig crosshair = new CsCrosshairConfig(
+				CsCrosshairStyle.STYLE_5_LEGACY,
+				6.5,
+				3.0,
+				-2.0,
+				true,
+				true,
+				2.0,
+				0x7F123456,
+				false,
+				4.0
+		);
 		ClientAppearanceConfig original = new ClientAppearanceConfig(
 				ConfigFormat.CURRENT_VERSION,
 				true,
 				false,
+				crosshair,
 				true,
 				false,
 				true,
@@ -47,6 +60,74 @@ class MyGoConfigJsonTest {
 
 		assertEquals(original, decoded.value());
 		assertFalse(decoded.migrated());
+	}
+
+	@Test
+	void currentFormatIsVersionTwo() {
+		assertEquals(2, ConfigFormat.CURRENT_VERSION);
+	}
+
+	@Test
+	void versionOneClientReceivesDefaultCsObjectAndPreservesExistingAppearance() throws Exception {
+		String versionOne = """
+				{
+				  "formatVersion": 1,
+				  "appearanceEnabled": false,
+				  "csCrosshairEnabled": true,
+				  "vanillaCrosshairDynamicSpreadEnabled": false,
+				  "centerDotEnabled": true,
+				  "blockTargetFrameEnabled": false,
+				  "showFullSizeFrame": true,
+				  "frameColor": 305419896,
+				  "frameWidthMultiplier": 2.5,
+				  "actionMarkerEnabled": false,
+				  "actionMarkerDurationSeconds": 0.35,
+				  "acceptedMarkerColor": -1,
+				  "rejectedMarkerColor": 2130771712,
+				  "counterStopSoundEnabled": false,
+				  "counterStopSoundVolume": 0.4
+				}
+				""";
+
+		DecodedConfig<ClientAppearanceConfig> decoded =
+				MyGoConfigJson.decodeClientAppearance(versionOne);
+
+		assertEquals(1, decoded.sourceFormatVersion());
+		assertTrue(decoded.migrated());
+		assertEquals(2, decoded.value().formatVersion());
+		assertFalse(decoded.value().appearanceEnabled());
+		assertTrue(decoded.value().csCrosshairEnabled());
+		assertEquals(CsCrosshairConfig.defaults(), decoded.value().csCrosshair());
+		assertFalse(decoded.value().vanillaCrosshairDynamicSpreadEnabled());
+		assertTrue(decoded.value().centerDotEnabled());
+		assertFalse(decoded.value().blockTargetFrameEnabled());
+		assertTrue(decoded.value().showFullSizeFrame());
+		assertEquals(305419896, decoded.value().frameColor());
+		assertEquals(2.5F, decoded.value().frameWidthMultiplier());
+		assertFalse(decoded.value().actionMarkerEnabled());
+		assertEquals(0.35, decoded.value().actionMarkerDurationSeconds());
+		assertEquals(-1, decoded.value().acceptedMarkerColor());
+		assertEquals(2130771712, decoded.value().rejectedMarkerColor());
+		assertFalse(decoded.value().counterStopSoundEnabled());
+		assertEquals(0.4, decoded.value().counterStopSoundVolume());
+	}
+
+	@Test
+	void versionOneGameplayMigrationChangesOnlyTheVersion() throws Exception {
+		String versionOne = versionOneGameplayJson();
+
+		DecodedConfig<GameplayConfig> decoded = MyGoConfigJson.decodeGameplay(versionOne);
+
+		assertEquals(1, decoded.sourceFormatVersion());
+		assertTrue(decoded.migrated());
+		String expectedVersionTwo = versionOne.replace(
+				"\"formatVersion\": 1",
+				"\"formatVersion\": 2"
+		);
+		assertEquals(
+				com.google.gson.JsonParser.parseString(expectedVersionTwo),
+				com.google.gson.JsonParser.parseString(MyGoConfigJson.encodeGameplay(decoded.value()))
+		);
 	}
 
 	@Test
@@ -74,7 +155,7 @@ class MyGoConfigJsonTest {
 	@Test
 	void unversionedDocumentsUseTheExplicitMigrationEntryPoint() throws Exception {
 		String legacy = MyGoConfigJson.encodeGameplay(GameplayConfig.defaults())
-				.replaceFirst("\\s*\\\"formatVersion\\\"\\s*:\\s*1\\s*,", "");
+				.replaceFirst("\\s*\\\"formatVersion\\\"\\s*:\\s*2\\s*,", "");
 
 		DecodedConfig<GameplayConfig> decoded = MyGoConfigJson.decodeGameplay(legacy);
 
@@ -120,11 +201,11 @@ class MyGoConfigJsonTest {
 		);
 		assertThrows(
 				MyGoConfigException.class,
-				() -> MyGoConfigJson.decodeGameplay(valid.replace("\"formatVersion\": 1", "\"formatVersion\": 99"))
+				() -> MyGoConfigJson.decodeGameplay(valid.replace("\"formatVersion\": 2", "\"formatVersion\": 99"))
 		);
 		assertThrows(
 				MyGoConfigException.class,
-				() -> MyGoConfigJson.decodeGameplay(valid.replace("\"formatVersion\": 1", "\"formatVersion\": 1.5"))
+				() -> MyGoConfigJson.decodeGameplay(valid.replace("\"formatVersion\": 2", "\"formatVersion\": 1.5"))
 		);
 	}
 
@@ -208,6 +289,52 @@ class MyGoConfigJsonTest {
 						replaceNumber(valid, "frameColor", "1.5")
 				)
 		);
+		assertThrows(
+				MyGoConfigException.class,
+				() -> MyGoConfigJson.decodeClientAppearance(
+						valid.replace("\"style\": \"STYLE_2_SPLIT\"", "\"style\": \"UNKNOWN\"")
+				)
+		);
+		assertThrows(
+				MyGoConfigException.class,
+				() -> MyGoConfigJson.decodeClientAppearance(
+						valid.replace("\"length\": 4.0", "\"length\": \"4.0\"")
+				)
+		);
+	}
+
+	private static String versionOneGameplayJson() {
+		return """
+				{
+				  "formatVersion": 1,
+				  "gameplayEnabled": true,
+				  "leftClickRandomizationEnabled": true,
+				  "rightClickRandomizationEnabled": true,
+				  "accuracy": {
+				    "referenceSpeed": 0.28062,
+				    "jumpVerticalReference": 0.42,
+				    "preciseRatio": 0.34,
+				    "counterStopResetRatio": 0.36,
+				    "groundCapRatio": 0.95,
+				    "movementExponent": 0.25,
+				    "maxMovementSlope": 0.2679491924311227,
+				    "airBaseSlope": 0.14076,
+				    "verticalAirBaseSlope": 0.10094,
+				    "verticalAirScaleCap": 2.0,
+				    "totalSlopeCap": 0.5177,
+				    "landingRecoverySeconds": 0.368,
+				    "naturalMovementRecoverySeconds": 0.2,
+				    "counterStopRecoverySeconds": 0.08,
+				    "sneakingMaxMovementScale": 0.15,
+				    "sneakingReferenceSpeedRatio": 0.23076923076923078
+				  },
+				  "blockTarget": {
+				    "mode": "DYNAMIC",
+				    "dynamicMinimumSideLengthRatio": 0.4,
+				    "fixedSideLengthRatio": 0.5
+				  }
+				}
+				""";
 	}
 
 	private static String replaceNumber(String json, String field, String replacement) {

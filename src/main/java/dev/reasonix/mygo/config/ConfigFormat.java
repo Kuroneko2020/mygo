@@ -5,7 +5,7 @@ package dev.reasonix.mygo.config;
  */
 public final class ConfigFormat {
 	/** The format written by this build. */
-	public static final int CURRENT_VERSION = 1;
+	public static final int CURRENT_VERSION = 2;
 
 	/** A pre-versioned document using the version-one field layout. */
 	static final int LEGACY_UNVERSIONED = 0;

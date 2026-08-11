@@ -219,6 +219,7 @@ class ClientRuntimeStateTest {
 				defaults.formatVersion(),
 				enabled,
 				defaults.csCrosshairEnabled(),
+				defaults.csCrosshair(),
 				defaults.vanillaCrosshairDynamicSpreadEnabled(),
 				defaults.centerDotEnabled(),
 				defaults.blockTargetFrameEnabled(),

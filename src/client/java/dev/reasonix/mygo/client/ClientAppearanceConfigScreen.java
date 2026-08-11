@@ -354,6 +354,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 					base.formatVersion(),
 					appearanceEnabled,
 					base.csCrosshairEnabled(),
+					base.csCrosshair(),
 					dynamicSpreadEnabled,
 					centerDotEnabled,
 					blockTargetFrameEnabled,

@@ -75,6 +75,7 @@ public final class MyGoConfigJson {
 		root.addProperty("formatVersion", config.formatVersion());
 		root.addProperty("appearanceEnabled", config.appearanceEnabled());
 		root.addProperty("csCrosshairEnabled", config.csCrosshairEnabled());
+		root.add("csCrosshair", encodeCsCrosshair(config.csCrosshair()));
 		root.addProperty(
 				"vanillaCrosshairDynamicSpreadEnabled",
 				config.vanillaCrosshairDynamicSpreadEnabled()
@@ -109,6 +110,7 @@ public final class MyGoConfigJson {
 					readInt(root, "formatVersion"),
 					readBoolean(root, "appearanceEnabled"),
 					readBoolean(root, "csCrosshairEnabled"),
+					decodeCsCrosshair(readObject(root, "csCrosshair")),
 					readBoolean(root, "vanillaCrosshairDynamicSpreadEnabled"),
 					readBoolean(root, "centerDotEnabled"),
 					readBoolean(root, "blockTargetFrameEnabled"),
@@ -160,6 +162,44 @@ public final class MyGoConfigJson {
 				profile.sneakingReferenceSpeedRatio()
 		);
 		return json;
+	}
+
+	private static JsonObject encodeCsCrosshair(CsCrosshairConfig config) {
+		JsonObject json = new JsonObject();
+		json.addProperty("style", config.style().name());
+		json.addProperty("length", config.length());
+		json.addProperty("thickness", config.thickness());
+		json.addProperty("gap", config.gap());
+		json.addProperty("tStyle", config.tStyle());
+		json.addProperty("centerDot", config.centerDot());
+		json.addProperty("centerDotSize", config.centerDotSize());
+		json.addProperty("colorArgb", config.colorArgb());
+		json.addProperty("outline", config.outline());
+		json.addProperty("outlineThickness", config.outlineThickness());
+		return json;
+	}
+
+	private static CsCrosshairConfig decodeCsCrosshair(JsonObject json)
+			throws MyGoConfigException {
+		String styleName = readString(json, "style");
+		CsCrosshairStyle style;
+		try {
+			style = CsCrosshairStyle.valueOf(styleName);
+		} catch (IllegalArgumentException exception) {
+			throw new MyGoConfigException("csCrosshair.style is unknown: " + styleName, exception);
+		}
+		return new CsCrosshairConfig(
+				style,
+				readDouble(json, "length"),
+				readDouble(json, "thickness"),
+				readDouble(json, "gap"),
+				readBoolean(json, "tStyle"),
+				readBoolean(json, "centerDot"),
+				readDouble(json, "centerDotSize"),
+				readInt(json, "colorArgb"),
+				readBoolean(json, "outline"),
+				readDouble(json, "outlineThickness")
+		);
 	}
 
 	private static AccuracyProfile decodeAccuracy(JsonObject json)
@@ -276,6 +316,14 @@ public final class MyGoConfigJson {
 			}
 			root.addProperty("formatVersion", 1);
 			return 1;
+		}
+		if (sourceVersion == 1) {
+			if (documentKind == DocumentKind.CLIENT_APPEARANCE
+					&& !root.has("csCrosshair")) {
+				root.add("csCrosshair", encodeCsCrosshair(CsCrosshairConfig.defaults()));
+			}
+			root.addProperty("formatVersion", 2);
+			return 2;
 		}
 		throw new MyGoConfigException("No migration exists from formatVersion " + sourceVersion);
 	}

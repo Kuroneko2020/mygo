@@ -14,6 +14,7 @@ import dev.reasonix.mygo.protocol.ActionCapability;
 import dev.reasonix.mygo.protocol.ConnectionSession;
 import dev.reasonix.mygo.protocol.MyGoProtocol;
 import dev.reasonix.mygo.protocol.ProtocolCapabilities;
+import dev.reasonix.mygo.protocol.ProtocolLimits;
 import dev.reasonix.mygo.protocol.RecoveryMode;
 import dev.reasonix.mygo.protocol.ReleaseUseOutcome;
 import dev.reasonix.mygo.protocol.RuntimeMode;
@@ -31,6 +32,35 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientReleaseUseControllerTest {
+	@Test
+	void unavailableChannelLeavesVanillaReleaseUntouched() {
+		Harness harness = new Harness(snapshot(11L));
+		harness.transport.sendable = false;
+		FakeActor actor = new FakeActor(10.0F, 20.0F);
+
+		assertFalse(harness.controller.route(actor));
+
+		assertEquals(0, actor.releaseCount);
+		assertEquals(0, harness.dispatcher.pendingCount());
+		assertEquals(0, harness.transport.sent.size());
+	}
+
+	@Test
+	void fullFifoLeavesVanillaReleaseUntouched() {
+		Harness harness = new Harness(snapshot(11L));
+		for (int i = 0; i < ProtocolLimits.ACTION_REPLAY_WINDOW; i++) {
+			assertTrue(harness.dispatcher.enqueue(() -> { }));
+		}
+		FakeActor actor = new FakeActor(10.0F, 20.0F);
+
+		assertFalse(harness.controller.route(actor));
+
+		assertEquals(0, actor.releaseCount);
+		assertEquals(ProtocolLimits.ACTION_REPLAY_WINDOW,
+				harness.dispatcher.pendingCount());
+		assertEquals(0, harness.transport.sent.size());
+	}
+
 	@Test
 	void routeCapturesClickAnglesButFlushUsesTheLatestSnapshotAndTransactionOrder() {
 		Harness harness = new Harness(snapshot(11L));
@@ -269,11 +299,12 @@ class ClientReleaseUseControllerTest {
 			implements ClientReleaseUseController.Transport {
 		private final List<ReleaseUseAttemptC2S> sent = new ArrayList<>();
 		private java.util.function.Consumer<ReleaseUseAttemptC2S> onSend = request -> { };
+		private boolean sendable = true;
 		private RuntimeException failure;
 
 		@Override
 		public boolean canSend() {
-			return true;
+			return sendable;
 		}
 
 		@Override

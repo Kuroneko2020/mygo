@@ -131,28 +131,28 @@ public final class MyGoServerReleaseUseRuntime {
 		}
 
 		ReleaseUseResultS2C result;
-		if (!supportedBowShape(actor.itemClass(), actor.usingItem())) {
-			result = ReleaseUseResultS2C.technical(
-					request, ReleaseUseOutcome.REJECTED_STATE,
-					accuracy.nextExpectedActionId()
-			);
-		} else {
-			ServerReleaseAimResolver.Resolution resolution =
-					ServerReleaseAimResolver.resolve(
-							accuracy,
-							admission.token().orElseThrow(),
-							actor.movementSample(),
-							actor.yaw(),
-							actor.pitch(),
-							accuracy.gameplayConfig().rightClickRandomizationEnabled()
-					).orElse(null);
-			if (resolution == null) {
+		try {
+			if (!supportedBowShape(actor.itemClass(), actor.usingItem())) {
 				result = ReleaseUseResultS2C.technical(
 						request, ReleaseUseOutcome.REJECTED_STATE,
 						accuracy.nextExpectedActionId()
 				);
 			} else {
-				try {
+				ServerReleaseAimResolver.Resolution resolution =
+						ServerReleaseAimResolver.resolve(
+								accuracy,
+								admission.token().orElseThrow(),
+								actor.movementSample(),
+								actor.yaw(),
+								actor.pitch(),
+								accuracy.gameplayConfig().rightClickRandomizationEnabled()
+						).orElse(null);
+				if (resolution == null) {
+					result = ReleaseUseResultS2C.technical(
+							request, ReleaseUseOutcome.REJECTED_STATE,
+							accuracy.nextExpectedActionId()
+					);
+				} else {
 					int projectileCount;
 					try (AimActionContext.Scope scope = AimActionContext.open(
 							actor.ownerIdentity(), resolution.aimOffset(),
@@ -164,18 +164,18 @@ public final class MyGoServerReleaseUseRuntime {
 					result = resolvedResult(
 							request, accuracy, resolution, projectileCount
 					);
-				} catch (RuntimeException failure) {
-					try {
-						actor.stopUsingItem();
-					} catch (RuntimeException ignored) {
-						// The terminal result must remain deterministic even if cleanup fails.
-					}
-					result = ReleaseUseResultS2C.technical(
-							request, ReleaseUseOutcome.INTERNAL_ERROR,
-							accuracy.nextExpectedActionId()
-					);
 				}
 			}
+		} catch (RuntimeException failure) {
+			try {
+				actor.stopUsingItem();
+			} catch (RuntimeException ignored) {
+				// The terminal result must remain deterministic even if cleanup fails.
+			}
+			result = ReleaseUseResultS2C.technical(
+					request, ReleaseUseOutcome.INTERNAL_ERROR,
+					accuracy.nextExpectedActionId()
+			);
 		}
 		actions.cache(request, result);
 		return result;

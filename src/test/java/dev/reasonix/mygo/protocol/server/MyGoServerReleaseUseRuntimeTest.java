@@ -18,6 +18,7 @@ import net.minecraft.world.item.Item;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -149,6 +150,39 @@ class MyGoServerReleaseUseRuntimeTest {
 	}
 
 	@Test
+	void everyPreResolveExceptionStopsUseCachesInternalErrorAndReplaysIt() {
+		for (String stage : new String[] {
+				"item", "state", "movement", "yaw", "pitch", "resolve"
+		}) {
+			Harness harness = new Harness();
+			FakeActor actor = new FakeActor(harness.currentSample, 1);
+			actor.preResolveFailureStage = stage;
+			ReleaseUseAttemptC2S request = harness.request(0L, 0L);
+
+			ReleaseUseResultS2C failure = assertDoesNotThrow(
+					() -> MyGoServerReleaseUseRuntime.execute(
+							harness.connection, harness.accuracy, harness.actions,
+							request, actor
+					),
+					stage
+			);
+			ReleaseUseResultS2C replay = assertDoesNotThrow(
+					() -> MyGoServerReleaseUseRuntime.execute(
+							harness.connection, harness.accuracy, harness.actions,
+							request, actor
+					),
+					stage + " replay"
+			);
+
+			assertEquals(ReleaseUseOutcome.INTERNAL_ERROR, failure.outcome(), stage);
+			assertEquals(failure.asReplay(), replay, stage);
+			assertEquals(0, actor.releaseCount, stage);
+			assertEquals(1, actor.stopCount, stage);
+			assertEquals(1, harness.actions.cachedResultCount(), stage);
+		}
+	}
+
+	@Test
 	void negotiationExactBowPolicyAndRawReleaseGuardAreFailClosedOnlyForRelease() {
 		ConnectionSession complete = fullConnection();
 		assertTrue(MyGoServerReleaseUseRuntime.authoritativeRouteNegotiated(complete));
@@ -245,6 +279,7 @@ class MyGoServerReleaseUseRuntimeTest {
 		private Class<?> itemClass = BowItem.class;
 		private boolean usingItem = true;
 		private RuntimeException releaseFailure;
+		private String preResolveFailureStage;
 		private int releaseCount;
 		private int stopCount;
 
@@ -260,26 +295,34 @@ class MyGoServerReleaseUseRuntimeTest {
 
 		@Override
 		public Class<?> itemClass() {
+			failPreResolve("item");
 			return itemClass;
 		}
 
 		@Override
 		public boolean usingItem() {
+			failPreResolve("state");
 			return usingItem;
 		}
 
 		@Override
 		public float yaw() {
+			failPreResolve("yaw");
 			return 30.0F;
 		}
 
 		@Override
 		public float pitch() {
+			failPreResolve("pitch");
 			return 10.0F;
 		}
 
 		@Override
 		public AuthoritativeMovementSample movementSample() {
+			failPreResolve("movement");
+			if ("resolve".equals(preResolveFailureStage)) {
+				return null;
+			}
 			return sample;
 		}
 
@@ -302,6 +345,12 @@ class MyGoServerReleaseUseRuntimeTest {
 		public void stopUsingItem() {
 			stopCount++;
 			usingItem = false;
+		}
+
+		private void failPreResolve(String stage) {
+			if (stage.equals(preResolveFailureStage)) {
+				throw new IllegalStateException(stage + " failed");
+			}
 		}
 	}
 

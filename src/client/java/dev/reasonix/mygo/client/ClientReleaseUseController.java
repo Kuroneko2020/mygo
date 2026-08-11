@@ -90,13 +90,16 @@ public final class ClientReleaseUseController {
 				)) {
 			return false;
 		}
+		if (!transport.canSend()) {
+			return false;
+		}
 
 		PendingRelease release = new PendingRelease(
 				checkedActor.yaw(),
 				checkedActor.pitch()
 		);
-		if (transport.canSend()) {
-			dispatcher.enqueue(() -> flushOne(release));
+		if (!dispatcher.enqueue(() -> flushOne(release))) {
+			return false;
 		}
 		checkedActor.releaseLocally();
 		return true;

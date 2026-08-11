@@ -145,6 +145,7 @@ public final class MyGoServerAccuracyRuntime {
 		if (session.authorityEpoch() != authorityEpochBeforeSample) {
 			MyGoServerPrimaryActionRuntime.invalidateForAuthorityBoundary(listener);
 			MyGoServerReleaseUseRuntime.clear(listener);
+			MyGoServerCounterStopSoundRuntime.invalidateForAuthorityBoundary(listener);
 			sendAuthorityBoundary(player, session);
 			MyGo.LOGGER.debug(
 						"Invalidated MyGO authority for {} after sample discontinuity (epoch {})",
@@ -152,6 +153,7 @@ public final class MyGoServerAccuracyRuntime {
 						session.authorityEpoch()
 			);
 		}
+		MyGoServerCounterStopSoundRuntime.observe(player, session, sample);
 	}
 
 	/** Captures the movement/input state already accepted by vanilla. */
@@ -195,6 +197,7 @@ public final class MyGoServerAccuracyRuntime {
 	}
 
 	private static void clear(ServerGamePacketListenerImpl listener) {
+		MyGoServerCounterStopSoundRuntime.clearForDisconnect(listener);
 		PacketContext context = packetContext(listener);
 		MyGoServerReleaseUseRuntime.clear(listener);
 		context.set(MyGoProtocol.ACCURACY_SESSION_KEY, null);
@@ -213,6 +216,7 @@ public final class MyGoServerAccuracyRuntime {
 	) {
 		MyGoServerPrimaryActionRuntime.invalidateForAuthorityBoundary(listener);
 		MyGoServerReleaseUseRuntime.clear(listener);
+		MyGoServerCounterStopSoundRuntime.invalidateForAuthorityBoundary(listener);
 		ServerAccuracySession session = packetContext(listener).get(
 				MyGoProtocol.ACCURACY_SESSION_KEY
 		);

@@ -233,6 +233,40 @@ class CounterStopSuccessDetectorTest {
 		));
 	}
 
+	@Test
+	void externalImpulseRequiresAFreshBelowResetThenSelfPropelledCrossing() {
+		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+		detector.update(
+				sample(1100, 0.80, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
+		assertEquals(CounterStopSuccess.NONE, detector.update(
+				sample(1101, 0.70, 0.0, 1.0, 0.0, true, true, false, true, ICE_FRICTION),
+				PROFILE
+		));
+		assertEquals(CounterStopSuccess.NONE, detector.update(
+				sample(1102, 0.65, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		));
+		assertEquals(CounterStopSuccess.NONE, detector.update(
+				sample(1103, 0.30, 0.0, -1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		));
+
+		detector.update(
+				sample(1104, 0.20, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
+		detector.update(
+				sample(1105, 0.50, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
+		assertEquals(CounterStopSuccess.SUCCESS, detector.update(
+				sample(1106, 0.30, 0.0, -1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		));
+	}
+
 	private static CounterStopSoundSample sample(
 			long serverTick,
 			double velocityX,

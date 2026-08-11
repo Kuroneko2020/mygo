@@ -13,6 +13,7 @@ public final class CounterStopSuccessDetector {
 	private double ghostSpeed;
 	private boolean sampleAvailable;
 	private boolean brakingContribution;
+	private boolean cooldownBelowReset;
 
 	public CounterStopSuccess update(
 			CounterStopSoundSample sample,
@@ -35,9 +36,18 @@ public final class CounterStopSuccessDetector {
 		double preciseSpeed = profile.preciseRatio() * profile.referenceSpeed();
 		double resetSpeed = profile.counterStopResetRatio() * profile.referenceSpeed();
 		CounterStopSuccess result = switch (phase) {
-			case UNARMED, COOLDOWN -> {
+			case UNARMED -> {
 				if (canArm(sample, speed, resetSpeed)) {
 					phase = Phase.ARMED;
+				}
+				yield CounterStopSuccess.NONE;
+			}
+			case COOLDOWN -> {
+				if (speed <= resetSpeed) {
+					cooldownBelowReset = true;
+				} else if (cooldownBelowReset && canArm(sample, speed, resetSpeed)) {
+					phase = Phase.ARMED;
+					cooldownBelowReset = false;
 				}
 				yield CounterStopSuccess.NONE;
 			}
@@ -56,6 +66,7 @@ public final class CounterStopSuccessDetector {
 		ghostSpeed = 0.0;
 		sampleAvailable = false;
 		brakingContribution = false;
+		cooldownBelowReset = false;
 	}
 
 	private CounterStopSuccess updateArmed(
@@ -157,6 +168,7 @@ public final class CounterStopSuccessDetector {
 		phase = Phase.COOLDOWN;
 		ghostSpeed = 0.0;
 		brakingContribution = false;
+		cooldownBelowReset = false;
 	}
 
 	private void remember(CounterStopSoundSample sample) {

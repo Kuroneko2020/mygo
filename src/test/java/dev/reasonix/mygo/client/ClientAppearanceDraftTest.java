@@ -6,6 +6,9 @@ import dev.reasonix.mygo.config.CsCrosshairConfig;
 import dev.reasonix.mygo.config.CsCrosshairStyle;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.DoubleFunction;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -85,6 +88,34 @@ class ClientAppearanceDraftTest {
 		assertTrue(changed.actionMarkerEnabled());
 		assertEquals(0.5, changed.actionMarkerDurationSeconds());
 		assertTrue(changed.counterStopSoundEnabled());
+		assertEquals(0.25, changed.counterStopSoundVolume());
+	}
+
+	@Test
+	void liveSliderUpdatesComposeAgainstTheLatestDraftInsteadOfTheOpeningSnapshot() {
+		AtomicReference<ClientAppearanceDraft> draft = new AtomicReference<>(
+				ClientAppearanceDraft.from(nonDefaultAppearance())
+		);
+		DoubleFunction<ClientAppearanceDraft> markerDuration =
+				ClientAppearanceConfigScreen.liveDoubleUpdate(
+						draft::get,
+						ClientAppearanceDraft::withActionMarkerDuration
+				);
+		DoubleFunction<ClientAppearanceDraft> soundVolume =
+				ClientAppearanceConfigScreen.liveDoubleUpdate(
+						draft::get,
+						ClientAppearanceDraft::withCounterStopSoundVolume
+				);
+
+		draft.set(draft.get().withLength(12.5));
+		draft.set(markerDuration.apply(0.5));
+		draft.set(draft.get().withFrameWidth(1.5F));
+		draft.set(soundVolume.apply(0.25));
+
+		ClientAppearanceConfig changed = draft.get().toConfig();
+		assertEquals(12.5, changed.csCrosshair().length());
+		assertEquals(1.5F, changed.frameWidthMultiplier());
+		assertEquals(0.5, changed.actionMarkerDurationSeconds());
 		assertEquals(0.25, changed.counterStopSoundVolume());
 	}
 

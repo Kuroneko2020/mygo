@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.function.BiFunction;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 
 /** Client-owned presentation settings with immediate in-memory preview. */
 final class ClientAppearanceConfigScreen extends Screen {
@@ -223,7 +224,10 @@ final class ClientAppearanceConfigScreen extends Screen {
 				2,
 				current.actionMarkerDurationSeconds(),
 				() -> draft.toConfig().actionMarkerDurationSeconds(),
-				draft::withActionMarkerDuration,
+				liveDoubleUpdate(
+						() -> draft,
+						ClientAppearanceDraft::withActionMarkerDuration
+				),
 				true
 		));
 		content.addChild(toggle(
@@ -242,7 +246,10 @@ final class ClientAppearanceConfigScreen extends Screen {
 				2,
 				current.counterStopSoundVolume(),
 				() -> draft.toConfig().counterStopSoundVolume(),
-				draft::withCounterStopSoundVolume,
+				liveDoubleUpdate(
+						() -> draft,
+						ClientAppearanceDraft::withCounterStopSoundVolume
+				),
 				true
 		));
 
@@ -330,6 +337,13 @@ final class ClientAppearanceConfigScreen extends Screen {
 		);
 		slider.active = active;
 		return slider;
+	}
+
+	static DoubleFunction<ClientAppearanceDraft> liveDoubleUpdate(
+			Supplier<ClientAppearanceDraft> currentDraft,
+			BiFunction<ClientAppearanceDraft, Double, ClientAppearanceDraft> update
+	) {
+		return value -> update.apply(currentDraft.get(), value);
 	}
 
 	private MultiLineTextWidget note(String key, int width, ChatFormatting formatting) {

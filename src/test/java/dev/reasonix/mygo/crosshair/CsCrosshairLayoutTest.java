@@ -122,7 +122,7 @@ class CsCrosshairLayoutTest {
 	}
 
 	@Test
-	void oddAndEvenThicknessUseDeterministicCenteredPixelIntervals() {
+	void oddThicknessStaysCenteredWhileEvenThicknessUsesCenterParity() {
 		CsCrosshairConfig even = new CsCrosshairConfig(
 				CsCrosshairStyle.STYLE_4_STATIC,
 				1.0, 2.0, 0.0,
@@ -136,10 +136,37 @@ class CsCrosshairLayoutTest {
 				COLOR, false, 1.0
 		);
 
-		assertEquals(new CsCrosshairRect(49, 39, 1, 2, COLOR), compute(even).getFirst());
+		assertEquals(new CsCrosshairRect(49, 40, 1, 2, COLOR), compute(even).getFirst());
 		assertEquals(new CsCrosshairRect(49, 39, 1, 3, COLOR), compute(odd).getFirst());
-		assertEquals(new CsCrosshairRect(49, 39, 2, 1, COLOR), compute(even).get(2));
+		assertEquals(new CsCrosshairRect(50, 39, 2, 1, COLOR), compute(even).get(2));
 		assertEquals(new CsCrosshairRect(49, 39, 3, 1, COLOR), compute(odd).get(2));
+	}
+
+	@Test
+	void adjacentCentersReuseEvenThicknessAndDotCoverageWithoutOneSidedBias() {
+		CsCrosshairConfig even = new CsCrosshairConfig(
+				CsCrosshairStyle.STYLE_4_STATIC,
+				1.0, 2.0, 0.0,
+				false, true, 2.0,
+				COLOR, false, 1.0
+		);
+
+		assertEquals(List.of(
+				rect(49, 40, 1, 2), rect(51, 40, 1, 2),
+				rect(50, 39, 2, 1), rect(50, 41, 2, 1),
+				rect(50, 40, 2, 2)
+		), CsCrosshairLayout.compute(
+				100, 80, 50, 40, even,
+				new CrosshairGapMath.ProjectedGap(0, 0), 0.0
+		));
+		assertEquals(List.of(
+				rect(50, 40, 1, 2), rect(52, 40, 1, 2),
+				rect(50, 40, 2, 1), rect(50, 42, 2, 1),
+				rect(50, 40, 2, 2)
+		), CsCrosshairLayout.compute(
+				100, 80, 51, 41, even,
+				new CrosshairGapMath.ProjectedGap(0, 0), 0.0
+		));
 	}
 
 	@Test

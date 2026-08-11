@@ -161,7 +161,10 @@ public final class CsCrosshairLayout {
 	}
 
 	private static long centeredStart(long center, int size) {
-		return center - size / 2L;
+		long start = center - size / 2L;
+		// Even spans use the positive tie at even centers and the negative tie at
+		// odd centers, so adjacent centers reuse one interval without fixed bias.
+		return (size & 1) == 0 && (center & 1L) == 0L ? start + 1L : start;
 	}
 
 	private static int roundedPixels(double value) {

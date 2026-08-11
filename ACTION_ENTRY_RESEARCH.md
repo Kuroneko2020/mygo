@@ -1,7 +1,7 @@
 # MyGO 26.2 Fabric 动作入口勘察
 
 > 勘察日期：2026-08-06
-> 状态：只读勘察完成；没有接管真实动作，没有启动游戏。
+> 状态：2026-08-06只读勘察已完成；第15节记录Stage8实现冻结，第16节追加Stage9B exact原版弓源码候选冻结。2026-08-11合并批次没有启动游戏，源码候选不等于安装或玩家/专服验收。
 > 目标版本：Minecraft `26.2`、Fabric Loader `0.19.3`、Fabric API `0.156.0+26.2`、Loom `1.17.17`。
 
 ## 1. 结论摘要
@@ -527,8 +527,8 @@ Fabric API 接入证据：
 - `FULL` 且对应能力位启用时，客户端自定义 attempt 与原版执行包二选一；服务端
   对缺少合法 MyGO 上下文的同类原版包 fail closed，避免双执行和绕过。
 - 重复 `actionId` 只能返回缓存结算，不得再次进入非幂等的原版动作链。
-- 当前尚未启用任何真实动作能力位；所有动作继续明确 `BYPASS`，直到所属阶段
-  完整实现客户端取消、服务端拦截、唯一执行和回归测试。
+- 在本节于2026-08-06冻结时尚未启用任何真实动作能力位；后续Stage7A/8与本文件第16节
+  已按所属阶段逐项开放，未明确开放的动作继续`BYPASS`。
 
 ### 14.2 首版特殊动作策略
 
@@ -662,3 +662,53 @@ accepted START 由原方法自行 ACK。被 MyGO 拒绝的 START/STOP/ABORT 必�
 - raw START 返回后必须只读核对 `ServerPlayerGameMode` 的
   `isDestroyingBlock/destroyPos/hasDelayedDestroy/delayedDestroyPos`，以区分 active、
   瞬挖、callback 拒绝和 delayed finish；不能仅凭“目标还是不是空气”猜测状态。
+
+## 16. Stage 9B exact原版弓实现冻结（2026-08-11）
+
+本节覆盖第3.3、9、11～13节仍写成“推荐/待敲定”的**精确原版`BowItem`松开释放**部分；其他投射物与持续使用路径不因此开放。本节只记录合并源码候选，最终自动验证、JAR、SHA-256、提交、安装和实机证据仍按各自层级另记。
+
+### 16.1 策略与协议边界
+
+- 接管集合严格限定为exact原版`BowItem`；弩、三叉戟、雪球、末影珍珠、食物、模组弓及其他持续/即时使用物品整次`BYPASS`。
+- 协议冻结为major`1` / minor`2`。Stage9 gameplay required集合必须包含`RELEASE_USE`，缺位旧端点不得静默进入`FULL`；`PROJECTILE_USE`继续不广告。
+- `COUNTER_STOP_SOUND`可由同一候选同时广告，但只属于optional capability，绝不能放宽或替代`RELEASE_USE`的required门禁。Stage11外观配置不进入服务器capability协商。
+- release attempt/result payload必须在receiver之前完成全局注册；release复用Stage8左右键既有的全局actionId、同一`END_CLIENT_TICK` FIFO、authority identity与exact replay语义，不能另建一条可重排的计数器。
+
+### 16.2 客户端唯一release事务
+
+26.2精确注入点冻结为`MultiPlayerGameMode.releaseUsingItem(Player)`中的：
+
+```text
+ensureHasSentCarriedItem()
+  -> MyGO exact BowItem classification / enqueue
+  -> 原版 ClientPacketListener.send(RELEASE_USE_ITEM)   [接管时抑制]
+  -> 原版本地 player.releaseUsingItem()                [MyGO只调用一次]
+```
+
+- 只有`FULL + RELEASE_USE + ACTION_AUTHORITY_SYNC`、authority ready且当前真实使用exact原版弓时进入MyGO；其他情况不做部分接管，完整走原版。
+- 进入时捕获release点击yaw/pitch，随后在共享FIFO轮到队首时读取最新服务器快照，再执行`reserve -> remember -> send -> commit`。这样保留阶段7A/8的移动fence与左右动作物理顺序。
+- send返回前失败可exact forget/cancel reservation；send返回后不得复用已上网的actionId，后续本地不变量失败必须使当前authority进入unsynced。
+- 接管方法在取消原版raw发送前只做一次本地`player.releaseUsingItem()`，结束客户端使用状态；不得双释放，也不得跳过前面的槽位同步。
+
+### 16.3 服务端权威释放与raw guard
+
+- receiver先校验`FULL`、`RELEASE_USE + ACTION_AUTHORITY_SYNC`、play channel、revision/epoch与全局action sequence；replay只回缓存，绝不再次执行原版释放。
+- fresh attempt不信任客户端手、物品、蓄力、弹药或隐藏方向。服务端必须从`ServerPlayer`当前状态取得真实使用手/stack/charge/ammo，并再次确认exact原版弓。
+- 动作时刻accuracy结合服务器已接受yaw/pitch生成隐藏offset；随后只在`try (AimActionContext.Scope ...)`内调用一次`player.releaseUsingItem()`。异常也必须关闭context、停止残留use状态并缓存一次`INTERNAL_ERROR`。
+- `ServerGamePacketListenerImpl.handlePlayerAction(RELEASE_USE_ITEM)`的raw guard必须位于`PacketUtils.ensureRunningOnSameThread`之后。完整协商且当前exact原版弓受支持时抑制raw release；非弓或未接管连接完整放行，不能把BYPASS物品卡死。
+
+### 16.4 投射物方向与marker语义
+
+- common hook只修改`Projectile.shoot(DDDFF)`进入原版uncertainty前的方向参数0～2；power/uncertainty参数3～4保持原值。
+- 只有当前栈顶context owner与`projectile.getOwner()`对象身份相同才应用同一次刚体旋转。每枚弹丸保留原始速度与多箭夹角；不能把多箭替换成同一向量。
+- `AimActionContext`在scope内统计匹配owner的标准shoot调用。只有`projectileCount > 0`结算`FIRED`；此时客户端显示一次MyGO基础隐藏**初始发射方向**白点，多箭仍只有一个点。
+- 低蓄力、无箭或原版未生成投射物时`projectileCount == 0`并结算`NOT_FIRED`，不显示白点或红叉。authority/state/internal拒绝同样不画误导marker，只保留结构化结果。
+- 异步生成、直接设置速度、提前缓存视线、shoot后才设置owner或自定义弹道链不会被此hook自动兼容，继续走`BYPASS / ADAPTER`边界。
+
+### 16.5 当前证据与后续门槛
+
+- 源码候选已形成上述事务、raw guard、方向hook和marker语义；Stage7A普通右键与Stage8左键/挖掘仍须作为合并回归门禁。
+- 最终自动验证：`gradlew clean build --no-daemon --console=plain`成功；83个套件、456/456项通过，`compileJava`与`compileClientJava`成功。
+- 最终非sources JAR为`581,496`字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，嵌套JAR为0。
+- 实现与统一生命周期源码基线为`9750561`；最终证据文档提交及公开`main`推送由本轮收尾完成并另记远端结果。
+- 安装与玩家/专服验收：**未执行**。只有根代理完成最终产物验证并明确安装后，才能按`TESTING_GUIDE.md`验证正常/低蓄力/无箭/多箭、非弓`BYPASS`、防双箭/双扣和Stage7A/8回归。

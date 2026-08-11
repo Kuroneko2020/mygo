@@ -15,7 +15,11 @@ MyGO 把 CS 风格的“速度决定精度”规则应用到 Minecraft 的通用
 
 阶段 8A～8D 的普通左键、实体攻击和连续挖掘基线已经构建并安装；用户随后实机确认右键回归、当前块锁定和未挖完换目标正常，但发现普通生存成功挖掉一块后，下一块仍有可感知停顿。阶段 8E 已在该基线上加入“无感连续挖掘流水线”：限定路径中有意取消原版生存成功破坏后的 5 tick 间隔，并至多预测启动下一块。用户已做一次简短实机检查，确认核心连续挖掘手感“完全可行”；但尚未执行测试指南中的完整长序列、创造/清理/左右键回归与事后日志对账。下列“已实现”只表示源码或已有证据对应的层级，不把这次简测扩大为整阶段实机验收：
 
-阶段 9A 已继续完成纯 Java 的隐藏方向刚体旋转与严格 `AimActionContext`：一次动作可把多枚投射物的原始基础方向整体旋转到同一 MyGO 隐藏方向，同时保持各自速度和夹角；上下文以当前线程、栈顶 frame和 owner对象身份隔离，并覆盖异常、乱序关闭与跨线程误用。它目前只是后续原版弓竖切的内部基座，没有接入 payload、capability、Mixin 或 runtime，没有新的游戏内效果；`PROJECTILE_USE / RELEASE_USE` 仍按原版 `BYPASS`。
+Stage 9B / 10 / 11 现已合并为一份 **Fabric 26.2 自动验证候选**。最终 `clean build` 执行了 83 个测试套件、456 项测试，`0 failures / 0 errors / 0 skipped`，`compileJava` 与 `compileClientJava` 均成功；玩法 JAR 为 `581,496` 字节，SHA-256 为 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，无嵌套 JAR。本批没有替换测试实例、没有启动游戏，也没有形成新的玩家或专服验收结论。
+
+- Stage 9B 只竖切精确原版 `BowItem` 的松开释放：协议为 major `1` / minor `2`，Stage 9 required 能力新增 `RELEASE_USE`，而 `PROJECTILE_USE` 仍关闭。弩、三叉戟、食物、模组弓及其他非精确原版弓整次 `BYPASS`。只有服务端实际观察到 `projectileCount > 0`、结算为 `FIRED` 时才显示一次基础隐藏初始方向白点；低蓄力、无箭和 `NOT_FIRED` 不显示白点或红叉。
+- Stage 10 在服务端维护“完全松键、只受可预测地面摩擦”的 ghost：仅当真实玩家因连续可解释的自身推动武装、有效反向操作使实际速度至少早一个服务器 tick 进入精准区时发送一次成功事件。自然停车、ghost 同 tick 到阈值、碰撞/外力、空中、载具、落地残留和未知物理均静默。`COUNTER_STOP_SOUND` 只作为 optional capability 广告；客户端仅按本地开关与音量播放 `minecraft:ui.button.click`，不广播给附近玩家。
+- Stage 11 源码候选把客户端配置升级为 format v2，加入 CS Style 2～5、基础外观菜单、急停音开关/音量与纯客户端渲染核心。自由颜色编辑仍只支持关闭游戏后编辑 JSON；独立于 Mod Menu 的入口、连接中玩法热重配和完整视觉矩阵仍未完成。CS 渲染必须保留原版攻击冷却指示器，并在第三人称、观察者、F3 三维准心等不适用场景走原版/隐藏 fallback。
 
 - [x] 26.2 Fabric 工程骨架
 - [x] 纯 Java 精度参数与校验
@@ -71,17 +75,23 @@ MyGO 把 CS 风格的“速度决定精度”规则应用到 Minecraft 的通用
 - [x] Stage 9A 纯核心：最小刚体旋转保持投射物长度/夹角，严格 `AimActionContext` 以 owner身份、栈顶和线程隔离动作
 - [x] Stage 9A 生命周期自动测试：正常嵌套、异常恢复、无效 open、乱序/重复 close和跨线程隔离均 fail closed
 - [x] Stage 9A `clean build`：63个套件、326项测试全部通过；JAR `489,860`字节，SHA-256 `02BFAF791D2C2719F2B5E8AF2D382D748A1970ED889BA903E020F49C911CB8F8`，未安装且无玩法接线
-- [ ] Stage 9B 原版弓释放协议、动作接线、marker语义与实机验收；当前投射物仍完整走原版
+- [x] Stage 9B 源码候选：精确原版 `BowItem` release、共享 FIFO/actionId、服务端一次原版释放、raw release guard 与 `projectileCount > 0` 的 `FIRED` marker语义已接线；非弓仍 `BYPASS`
+- [x] Stage 10 源码候选：服务端自然停车 ghost、保守失效矩阵、optional `COUNTER_STOP_SOUND` 与客户端本地点击音/音量偏好已接线
+- [x] Stage 11 核心源码候选：配置 v2、Style 2～5、基础菜单、攻击指示器保留与原版 fallback 已接线；颜色仍为 JSON-only
+- [x] 合并候选最终自动验证：83 个套件、456 项测试全部通过；JAR `581,496` 字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`；实现与生命周期源码基线为 `9750561`
+- [ ] Stage 9B / 10 / 11 安装到测试实例：**未执行**
+- [ ] Stage 9B / 10 / 11 单人玩家有序验收、日志对账与专服验收
 
 配置保存在 `config/mygo-gameplay.json` 与 `config/mygo-client.json`。安装 Mod Menu 后可从
 游戏内打开当前有限菜单：客户端外观项即时预览并保存；本地玩法项只暂存给下一次完整
 启动，不会热改当前会话的配置 revision。当前尚无连接中玩法热重载和不依赖 Mod Menu 的
-独立入口，未装 Mod Menu 时仍可关闭游戏后编辑 JSON。当前已安装候选的握手协议 minor 为 `1`，
-原子要求 `TARGET_REGION_PREVIEW + SECONDARY_USE + PRIMARY_ATTACK + MINING + MINING_PIPELINE +
-ACTION_MARKER + ACTION_AUTHORITY_SYNC`，另广告 `HIDDEN_RAY_DIAGNOSTIC`；旧端点不能以缺少
-`MINING_PIPELINE` 的旧 Stage 8 `FULL` 静默连接。`FULL` 中，阶段 7A 普通右键子集和阶段 8
-普通左键 bundle 使用真实权威结算；Stage 9A 的内部数学/上下文不改变能力协商，
-`PROJECTILE_USE / RELEASE_USE` 及复杂物品仍保持明确 `BYPASS`。F3 开启时，右键写
+独立入口，未装 Mod Menu 时仍可关闭游戏后编辑 JSON；CS/marker/框线颜色当前也只能通过 JSON
+精确编辑。**当前已安装的 Stage 8E 候选**仍是协议 minor `1`，不能拿来验收本批新功能。
+**当前源码候选**一次升级到 major `1` / minor `2`：Stage 9 required 集合在既有 Stage 8 bundle上
+原子加入 `RELEASE_USE`，另广告 optional `COUNTER_STOP_SOUND` 和诊断能力；`PROJECTILE_USE`不广告。
+旧端点缺少 Stage 9 required 位时不能静默进入 `FULL`。阶段 7A普通右键、阶段 8普通左键/挖掘
+与 Stage 9B exact `BowItem` release共用真实权威结算和全局动作顺序，其他复杂物品保持各自
+`BYPASS`。F3 开启时，右键写
 `MYGO_ACTION v=1`，左键/挖掘写
 `MYGO_PRIMARY v=1 event=SENT/RESULT/MINING_END`，流水线候选另记录 predecessor、预测目标与
 匹配结果；玩家只需按测试指南观察并依次操作，无需读 F3 或手抄数据，关闭游戏后再由 Codex
@@ -94,10 +104,10 @@ ACTION_MARKER + ACTION_AUTHORITY_SYNC`，另广告 `HIDDEN_RAY_DIAGNOSTIC`；旧
 
 26.2 动作接入证据见
 [`ACTION_ENTRY_RESEARCH.md`](ACTION_ENTRY_RESEARCH.md)，网络生命周期与专服边界见
-[`NETWORK_PROTOCOL_RESEARCH.md`](NETWORK_PROTOCOL_RESEARCH.md)。当前阶段 8E 已安装候选在阶段 8
-普通左键/连续挖掘与阶段 7A 空手/普通 `BlockItem` 整次右键之上增加单块预测流水线；Stage 9A
-只增加尚未接线的投射物方向/作用域内核，投射物、蓄力/持续使用、一般复杂右键及特殊左键物品
-仍按各自策略 `BYPASS`。
+[`NETWORK_PROTOCOL_RESEARCH.md`](NETWORK_PROTOCOL_RESEARCH.md)。Stage 8E 仍只有一次核心连续挖掘
+简测，完整回归尚未完成。Stage 9B / 10 / 11 目前是一份未安装的自动验证候选；除精确原版弓外，
+弩、三叉戟、即时/持续使用物品、一般复杂右键及特殊左键物品仍按各自策略 `BYPASS`，不能从
+自动测试外推玩家手感、专服行为或模组兼容性。
 
 ## 构建
 

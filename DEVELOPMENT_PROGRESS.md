@@ -1,6 +1,6 @@
 # MyGO 开发进度
 
-> 最后更新：2026-08-11
+> 最后更新：2026-08-12
 > 当前目标：Minecraft Java Edition 26.2 / Fabric
 > 详细玩法与协议规格：[`../MYGO_DESIGN_SPEC.md`](../MYGO_DESIGN_SPEC.md)
 > 严格开发顺序与勾选状态：[`DEVELOPMENT_PLAN.md`](DEVELOPMENT_PLAN.md)
@@ -11,6 +11,46 @@
 - Codex 只进行源码检查、静态编译、纯 Java 单元测试和 JAR 产物检查。
 - 游戏内手感、画面、输入和多人联机均由用户实机验收。
 - 未完成实机验收的功能不得标记为“游戏内验证通过”。
+
+## 2026-08-11：Stage 9B / 10 / 11 并行集成源码候选
+
+### 当前证据层级
+
+- 三个独立功能批次现已合并到同一 Fabric 26.2 **自动验证候选**。最终合并构建与产物审计已经完成，但仍不等于 JAR 已安装，也不等于玩家或专服验收。
+- 本文档批次没有替换 `<MYGO_TEST_INSTANCE>` 中的 Stage 8E JAR，没有启动 Minecraft、`runClient` 或 `runServer`，没有产生新的游戏日志，也没有推送或发布声明。
+- Stage 8E 的历史证据层级保持为“已安装、核心连续路径简测可行、完整长序列/创造与清理回归/日志对账未完成”，不能因后续源码合并而升级。
+
+### Stage 9B：精确原版弓 release竖切
+
+- 协议冻结为 major `1` / minor `2`；Stage 9 required能力束在阶段 8既有 bundle上新增 `RELEASE_USE`，`PROJECTILE_USE`仍不广告。`COUNTER_STOP_SOUND`可以同时广告，但不是原版弓 `FULL` 的硬要求。
+- 客户端只在 `FULL + RELEASE_USE + ACTION_AUTHORITY_SYNC`、authority ready且当前使用**精确原版 `BowItem`**时接管。接缝位于 `ensureHasSentCarriedItem()`之后、raw `RELEASE_USE_ITEM`发送之前；事务进入左右键共用的 `END_CLIENT_TICK` FIFO和全局 actionId顺序，本地使用状态只释放一次。
+- 服务端从自己的玩家状态取得真实手、物品、蓄力和弹药，只在严格 `AimActionContext`中调用一次原版 `player.releaseUsingItem()`；raw release guard位于 server-thread fence之后。投射物 hook只旋转 `Projectile.shoot(DDDFF)`的方向参数0～2，保持 power、uncertainty及多箭角差。
+- 只有匹配 owner的标准投射物调用计数 `projectileCount > 0` 才结算 `FIRED`并显示一个 MyGO基础隐藏初始方向白点。低蓄力、无箭或原版未生成弹丸结算 `NOT_FIRED`，不显示白点或红叉；拒绝/内部错误也只记录结构化状态。
+- 弩、三叉戟、雪球、珍珠、食物、持续使用物品、模组弓和其他非精确原版弓整次 `BYPASS`；Stage 8普通左键/挖掘及Stage 7A普通右键语义不得改变。
+
+### Stage 10：服务端 ghost急停成功音
+
+- 新 detector独立于现有准心 snap。它只允许连续、可解释的玩家自身同向推动从低速跨过 `R=0.36`武装；被动高速加一帧同向输入不能武装。首个有效反向冲量前，以上一权威水平速度建立完全松键 ghost。
+- ghost每服务器 tick只乘捕获的原版地面摩擦：方块 friction、玩家 `FRICTION_MODIFIER`与`AIR_DRAG_MODIFIER`共同参与。只有 `actual <= P=0.34 && ghost > P`才成功；自然停车、ghost同 tick或更早进入精准区均静默。
+- 碰撞/边缘探针拒绝、外力或 post-impulse grace、空中、梯子/悬挂、鞘翅、游泳、载具、潜行、落地 air-state残留、authority/tick/root-vehicle不连续、未知摩擦或不可解释物理突变全部 fail closed，只清 detector候选。
+- 同一 epoch的观察或发送异常不得重置 authority identity或下一 success sequence；authority/session boundary才统一清 primary/release/sound状态并旋转身份。
+- `COUNTER_STOP_SOUND`是 optional capability。服务端只发一次成功 sequence；客户端在当前 ready authority且 sequence严格递增时，按外观总开关、提示音开关和 `[0,1]`音量播放本地 `minecraft:ui.button.click`（基础音量`0.35`、pitch`1.80`），不向附近玩家广播。
+
+### Stage 11：CS准心核心与配置 v2
+
+- `ClientAppearanceConfig`升级到 format v2并加入 `CsCrosshairConfig`；v0仍先迁移到v1再迁移到v2，v1补齐新默认对象，严格类型、非有限值、未知style和越界值拒绝。
+- Style 2为固定内段加动态外段，Style 3为整臂动态，Style 4静态，Style 5只响应权威 action pulse；T型、CS中心点、边框和ARGB颜色由纯布局层生成，不进入服务器玩法或隐藏随机。
+- 第一人称普通HUD可由CS准心完全替换原版四臂；关闭CS时保留既有原版动态路径。原版攻击冷却指示器继续按原位置/判定绘制，第三人称、观察者、F3三维准心及原版要求回退场景保留原版/隐藏 fallback。
+- 基础外观菜单已覆盖CS开关、style、长度/粗细/gap、T型、CS中心点、边框以及急停音开关/音量；保存、默认、取消/Esc/换屏回滚沿用原子draft语义。自由ARGB颜色编辑器尚未实现，颜色目前只能关闭游戏后编辑JSON。
+- 独立于Mod Menu的入口、连接中玩法热重配置、全部颜色/高级参数菜单和完整GUI scale/FOV/分辨率/渲染后端视觉矩阵仍属于后续Stage 11。
+
+### 合并门禁与最终自动证据
+
+- 源码候选保持所有payload先注册、再注册receiver；客户端release/sound/pulse状态只创建一份并由所有session/authority boundary共同清理；服务端隐式与显式boundary共同清primary/release/sound。Stage 9B/10/11不得改变Stage 8左右键/挖掘的共享FIFO与原有策略边界。
+- 最终自动验证命令为 `gradlew clean build --no-daemon --console=plain`；83个测试套件、456/456项通过，`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均执行成功。
+- 最终非sources JAR为 `581,496`字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`；325个归档条目、嵌套JAR为0，common源码客户端类引用为0。
+- 实现与统一生命周期源码基线为 `9750561`（`refactor: centralize protocol lifecycle orchestration`）；最终证据文档提交与公开`main`推送在本轮收尾执行，未完成前不写成已发布。
+- 安装与玩家/专服验收：**未执行**。根代理确认最终产物后，才可另行授权安装，并按 `TESTING_GUIDE.md`的有序序列验证。
 
 ## 2026-08-11：Stage 9A 隐藏瞄准动作上下文（纯核心）
 
@@ -54,7 +94,7 @@
 - 该提交的 GitHub Actions `build` 已成功完成：公开 checkout、wrapper validation、Java 25 Linux Gradle build和构建产物上传均通过；运行记录为 <https://github.com/Kuroneko2020/mygo/actions/runs/31485694782>。
 - 公开提交只包含9个本批仓库文件，没有玩法JAR、本地日志、测试实例或兄弟路径设计文档。公开CI、自动测试、当前Stage 8E安装版和玩家验收仍是彼此独立的证据。
 
-### 下一门槛
+### 当时的下一门槛（现已由上方集成候选推进）
 
 - Stage 9B 推荐只做原版弓释放竖切：协议 minor 2、`RELEASE_USE`原子门禁、exact release事务、raw release防双执行、服务端原版释放一次以及投射物基础方向 hook。
 - `PROJECTILE_USE`暂不开放；弩、三叉戟、雪球、珍珠和模组物品不与原版弓一起冒进。
@@ -463,13 +503,13 @@ Fabric Loom 确认兼容后，再移除该兼容参数。长期最稳妥的工�
 - 阶段 6A 的普通隐藏射线和 F3 双端只读 probe 已完成代码、自动测试、结构化日志与实机验收。
 - 阶段 7A 已完成空手/精确 `BlockItem` 普通右键的权威隐藏射线、主副手 fallback、有效区拒绝和白点/红叉；用户已确认急停同一瞬间放置及右键回归正常。复杂右键仍整次 `BYPASS`。
 - 阶段 8A～8D 历史基线已接管普通实体攻击与连续挖掘，`PRIMARY_ATTACK + MINING` 已原子开放并安装；用户已确认右键、当前块锁定和未挖完换目标正常，但成功破坏后的下一块停顿未通过。
-- 阶段 8E 已构建并安装：既有 bundle 新增 `MINING_PIPELINE`，协议 minor 为 `1`；普通生存成功后有意取消 vanilla 5 tick 并至多预测下一块，旧 Stage 8 `FULL` 若缺少该 capability 必须拒绝协商。当前只剩用户实机连续感、清理与回归验收。
-- Stage 9A 的纯 Java 刚体旋转与严格 `AimActionContext` 已实现并通过独立复审；没有接协议、能力位、Mixin或玩法 runtime，当前测试实例也没有替换。`PROJECTILE_USE / RELEASE_USE`继续 `BYPASS`。
+- 阶段 8E 已构建并安装：既有 bundle 新增 `MINING_PIPELINE`，协议 minor 为 `1`；普通生存成功后有意取消 vanilla 5 tick并至多预测下一块。用户只完成核心连续路径简测，完整连续感、清理、创造/左右键回归及日志对账仍待验收。
+- Stage 9B / 10 / 11 已形成未安装的自动验证候选：协议源码为 major `1` / minor `2`，exact原版弓 `RELEASE_USE`成为required，`COUNTER_STOP_SOUND`仅optional，`PROJECTILE_USE`保持关闭；服务端ghost急停音与config v2 / CS Style 2～5基础外观已接线。最终83个套件、456项测试全部通过，玩法JAR为`581,496`字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`。
 - 两个基础参考值已完成实测并冻结；潜行、自然 `0.20s` 慢尾巴、跳跃落地尾巴、最终归零、可见反向跨 `P=0.34` 瞬时 snap、低速补按不清自然尾巴及阶段 7A 右键同 tick 已经过观察。
 - 首轮视觉测试已确认保留疾跑动态 FOV 投影，不做补偿。
 - `15° / DYNAMIC 0.40` 已完成视觉冻结；本轮只为框线增加 `FULL + TARGET_REGION_PREVIEW` 模式门控，不改其已验收尺寸。
 - 客户端外观子集可从菜单即时预览并保存；玩法菜单只暂存下一次完整启动值，当前 live revision 不变。
-- 白点/红叉实际标记与开关/时长菜单已实现候选；颜色字段已持久化但尚未接入颜色编辑器。
+- 阶段7A白点/红叉实际标记与开关/时长菜单已实现；Stage9B只有`projectileCount > 0`的`FIRED`显示一次基础方向白点。所有颜色字段可由JSON持久化，但自由颜色编辑器尚未接入菜单。
 - 基础参考值完成不等于默认手感、急停判定或实际动作随机已经定稿。
 
 ## 仍需实机验收
@@ -480,18 +520,18 @@ Fabric Loom 确认兼容后，再移除该兼容参数。长期最稳妥的工�
 4. 简短回归阶段 7A 普通右键：普通方块只放一个、标记和框内/框外正常、急停同一瞬间不慢一拍。
 5. `PIERCING_WEAPON / STAB` 与 `ATTACK_RANGE` 特殊物品（若测试环境有）保持原版并且不进入普通主动作标记；客户端实体 attack callback 与至少一个模组物品另行验收。
 6. F3 服务端快照对账 Shift 卡边、梯子、鞘翅、击退、流体、船、矿车与其他载具；阶段 4 客户端-only 真连接、远程只读页与专服拒绝路径。
-7. 自然停车与反向键急停的速度轨迹，供未来急停成功提示音判定使用。
+7. Stage10候选的自然停车与反向键急停音对照，以及碰撞、外力、空中、载具、落地残留和未知物理静默边界。
+8. 安装最终合并候选后，按顺序验证exact原版弓普通/低蓄力/无箭/多箭、非弓`BYPASS`、自然停车与反向急停音、碰撞/外力/空中/载具静默、Style 2～5、攻击指示器/fallback及Stage7A/8回归。
 
-## 尚未开始
+## 后续缺口
 
 - 不依赖 Mod Menu 的独立入口、完整高级配置菜单和连接中玩法热重载。
-- CS 准心完整样式编辑器。
-- 急停自然停车影子模拟和成功提示音。
-- 一般一次性右键物品、投射物、蓄力释放与持续使用动作接管。
-- Stage 9B 原版弓释放竖切；marker初始方向/no-effect语义确认前不接线。
+- CS准心自由颜色编辑器、全部高级参数菜单和完整视觉矩阵。
+- Stage9B/10/11最终证据文档提交与公开`main`推送、exact JAR安装、单人有序测试、专服与网络条件验收。
+- 原版弓以外的一般一次性右键物品、弩/三叉戟/即时投射物与持续使用动作接管；`PROJECTILE_USE`仍关闭。
 - 阶段 7A 的专服、复杂物品 BYPASS 与模组 callback 实机兼容性验收。
 - Fabric 之外的 NeoForge / Forge 移植。
 
 ## 下一验收点
 
-阶段 8E 新候选已经安装。用户仍可按 `TESTING_GUIDE.md` 补做普通生存 8 块连续挖掘、移动挖掘、未完成换目标、创造限速、松手/换工具/转空气清理、实体左击与阶段 7A 右键回归；无需读 F3、记 actionId或抄日志，关闭游戏后由 Codex对账。开发侧已推进到无玩法效果的 Stage 9A纯核心；下一代码门槛是确认 Stage 9B 原版弓白点是否表示 MyGO基础隐藏初始发射方向，再建立 release协议与动作接线。
+Stage 8E安装版仍可按 `TESTING_GUIDE.md`补齐其独立长序列，但不能用它测试Stage9B/10/11。当前Stage9B/10/11自动验证和exact JAR证据已经完成，但测试实例仍未替换；在另行确认安装前，玩家不要把新功能写成已可测试。安装后按指南一次完成原版弓、急停音、四种CS样式和Stage7A/8回归；玩家无需读F3、记actionId或抄日志，只需按序操作、完全退出游戏后回复观察结果，由Codex只读检查`latest.log`。专服仍为独立门槛。

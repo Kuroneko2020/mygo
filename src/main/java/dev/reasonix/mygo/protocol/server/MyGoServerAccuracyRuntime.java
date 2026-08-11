@@ -19,11 +19,16 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.fabricmc.fabric.api.networking.v1.context.PacketContextProvider;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * Non-destructive stage-5 server sampler. It records authoritative movement
@@ -31,6 +36,15 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class MyGoServerAccuracyRuntime {
 	private static boolean registered;
+	private static final List<CustomPacketPayload.Type<?>> REQUIRED_FULL_PLAY_CHANNELS =
+			List.of(
+					AccuracySnapshotS2C.TYPE,
+					AuthorityBoundaryS2C.TYPE,
+					SecondaryUseResultS2C.TYPE,
+					PrimaryActionResultS2C.TYPE,
+					PrimaryMiningEndedS2C.TYPE,
+					ReleaseUseResultS2C.TYPE
+			);
 
 	private MyGoServerAccuracyRuntime() {
 	}
@@ -82,18 +96,30 @@ public final class MyGoServerAccuracyRuntime {
 			return true;
 		}
 		ServerPlayer player = listener.getPlayer();
-		boolean available = ServerPlayNetworking.canSend(player, AccuracySnapshotS2C.TYPE)
-				&& ServerPlayNetworking.canSend(player, AuthorityBoundaryS2C.TYPE)
-				&& ServerPlayNetworking.canSend(player, SecondaryUseResultS2C.TYPE)
-				&& ServerPlayNetworking.canSend(player, PrimaryActionResultS2C.TYPE)
-				&& ServerPlayNetworking.canSend(player, PrimaryMiningEndedS2C.TYPE)
-				&& ServerPlayNetworking.canSend(player, ReleaseUseResultS2C.TYPE);
+		boolean available = requiredFullPlayChannelsAvailable(
+				type -> ServerPlayNetworking.canSend(player, type)
+		);
 		if (!available) {
 			listener.disconnect(net.minecraft.network.chat.Component.literal(
 					"MyGO gameplay requires all negotiated play channels."
 			));
 		}
 		return available;
+	}
+
+	static boolean requiredFullPlayChannelsAvailable(
+			Predicate<CustomPacketPayload.Type<?>> channelAvailable
+	) {
+		Predicate<CustomPacketPayload.Type<?>> checked = Objects.requireNonNull(
+				channelAvailable,
+				"channelAvailable"
+		);
+		for (CustomPacketPayload.Type<?> type : REQUIRED_FULL_PLAY_CHANNELS) {
+			if (!checked.test(type)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static void attachIfEligible(ServerGamePacketListenerImpl listener) {
@@ -143,9 +169,7 @@ public final class MyGoServerAccuracyRuntime {
 			}
 		});
 		if (session.authorityEpoch() != authorityEpochBeforeSample) {
-			MyGoServerPrimaryActionRuntime.invalidateForAuthorityBoundary(listener);
-			MyGoServerReleaseUseRuntime.clear(listener);
-			MyGoServerCounterStopSoundRuntime.invalidateForAuthorityBoundary(listener);
+			invalidateOwnedRuntimes(listener);
 			sendAuthorityBoundary(player, session);
 			MyGo.LOGGER.debug(
 						"Invalidated MyGO authority for {} after sample discontinuity (epoch {})",
@@ -214,9 +238,7 @@ public final class MyGoServerAccuracyRuntime {
 			ServerGamePacketListenerImpl listener,
 			String reason
 	) {
-		MyGoServerPrimaryActionRuntime.invalidateForAuthorityBoundary(listener);
-		MyGoServerReleaseUseRuntime.clear(listener);
-		MyGoServerCounterStopSoundRuntime.invalidateForAuthorityBoundary(listener);
+		invalidateOwnedRuntimes(listener);
 		ServerAccuracySession session = packetContext(listener).get(
 				MyGoProtocol.ACCURACY_SESSION_KEY
 		);
@@ -230,6 +252,16 @@ public final class MyGoServerAccuracyRuntime {
 					session.authorityEpoch()
 			);
 		}
+	}
+
+	private static void invalidateOwnedRuntimes(
+			ServerGamePacketListenerImpl listener
+	) {
+		new BoundaryHooks(
+				() -> MyGoServerPrimaryActionRuntime.invalidateForAuthorityBoundary(listener),
+				() -> MyGoServerReleaseUseRuntime.clear(listener),
+				() -> MyGoServerCounterStopSoundRuntime.invalidateForAuthorityBoundary(listener)
+		).invalidate();
 	}
 
 	private static void sendAuthorityBoundary(
@@ -251,5 +283,23 @@ public final class MyGoServerAccuracyRuntime {
 
 	private static PacketContext packetContext(ServerGamePacketListenerImpl listener) {
 		return ((PacketContextProvider) listener).getPacketContext();
+	}
+
+	record BoundaryHooks(
+			Runnable primary,
+			Runnable release,
+			Runnable sound
+	) {
+		BoundaryHooks {
+			Objects.requireNonNull(primary, "primary");
+			Objects.requireNonNull(release, "release");
+			Objects.requireNonNull(sound, "sound");
+		}
+
+		void invalidate() {
+			primary.run();
+			release.run();
+			sound.run();
+		}
 	}
 }

@@ -81,6 +81,7 @@ public final class MyGoClient implements ClientModInitializer {
 				serverAccuracy,
 				counterStopSounds,
 				counterStopSoundController,
+				feedbackController,
 				aimProbes,
 				actionDispatcher,
 				secondaryUseController,

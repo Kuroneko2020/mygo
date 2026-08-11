@@ -79,6 +79,7 @@ Stage 9B / 10 / 11 现已合并为一份 **Fabric 26.2 自动验证候选**。�
 - [x] Stage 10 源码候选：服务端自然停车 ghost、保守失效矩阵、optional `COUNTER_STOP_SOUND` 与客户端本地点击音/音量偏好已接线
 - [x] Stage 11 核心源码候选：配置 v2、Style 2～5、基础菜单、攻击指示器保留与原版 fallback 已接线；颜色仍为 JSON-only
 - [x] 合并候选最终自动验证：83 个套件、456 项测试全部通过；JAR `581,496` 字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`；实现与生命周期源码基线为 `9750561`
+- [x] 公开候选提交 `28ffb66d00378e48122d5d533d2dc51d3b0e9ede` 已推送到 `main`；GitHub Actions [`build`](https://github.com/Kuroneko2020/mygo/actions/runs/31513129105) 成功
 - [ ] Stage 9B / 10 / 11 安装到测试实例：**未执行**
 - [ ] Stage 9B / 10 / 11 单人玩家有序验收、日志对账与专服验收
 

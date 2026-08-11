@@ -710,5 +710,5 @@ ensureHasSentCarriedItem()
 - 源码候选已形成上述事务、raw guard、方向hook和marker语义；Stage7A普通右键与Stage8左键/挖掘仍须作为合并回归门禁。
 - 最终自动验证：`gradlew clean build --no-daemon --console=plain`成功；83个套件、456/456项通过，`compileJava`与`compileClientJava`成功。
 - 最终非sources JAR为`581,496`字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，嵌套JAR为0。
-- 实现与统一生命周期源码基线为`9750561`；最终证据文档提交及公开`main`推送由本轮收尾完成并另记远端结果。
+- 实现与统一生命周期源码基线为`9750561`；包含最终候选文档的公开提交为`28ffb66d00378e48122d5d533d2dc51d3b0e9ede`，已推送到`main`，对应GitHub Actions `build`运行`31513129105`成功。
 - 安装与玩家/专服验收：**未执行**。只有根代理完成最终产物验证并明确安装后，才能按`TESTING_GUIDE.md`验证正常/低蓄力/无箭/多箭、非弓`BYPASS`、防双箭/双扣和Stage7A/8回归。

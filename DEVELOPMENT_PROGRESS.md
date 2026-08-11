@@ -12,12 +12,12 @@
 - 游戏内手感、画面、输入和多人联机均由用户实机验收。
 - 未完成实机验收的功能不得标记为“游戏内验证通过”。
 
-## 2026-08-11：Stage 9B / 10 / 11 并行集成源码候选
+## 2026-08-11～12：Stage 9B / 10 / 11 并行集成与公开候选
 
 ### 当前证据层级
 
 - 三个独立功能批次现已合并到同一 Fabric 26.2 **自动验证候选**。最终合并构建与产物审计已经完成，但仍不等于 JAR 已安装，也不等于玩家或专服验收。
-- 本文档批次没有替换 `<MYGO_TEST_INSTANCE>` 中的 Stage 8E JAR，没有启动 Minecraft、`runClient` 或 `runServer`，没有产生新的游戏日志，也没有推送或发布声明。
+- 本批没有替换 `<MYGO_TEST_INSTANCE>` 中的 Stage 8E JAR，没有启动 Minecraft、`runClient` 或 `runServer`，没有产生新的游戏日志。自动验证完成后，源码与证据文档已推送到公开仓库`main`；公开源码不等于安装或发布玩法JAR。
 - Stage 8E 的历史证据层级保持为“已安装、核心连续路径简测可行、完整长序列/创造与清理回归/日志对账未完成”，不能因后续源码合并而升级。
 
 ### Stage 9B：精确原版弓 release竖切
@@ -49,7 +49,7 @@
 - 源码候选保持所有payload先注册、再注册receiver；客户端release/sound/pulse状态只创建一份并由所有session/authority boundary共同清理；服务端隐式与显式boundary共同清primary/release/sound。Stage 9B/10/11不得改变Stage 8左右键/挖掘的共享FIFO与原有策略边界。
 - 最终自动验证命令为 `gradlew clean build --no-daemon --console=plain`；83个测试套件、456/456项通过，`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均执行成功。
 - 最终非sources JAR为 `581,496`字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`；325个归档条目、嵌套JAR为0，common源码客户端类引用为0。
-- 实现与统一生命周期源码基线为 `9750561`（`refactor: centralize protocol lifecycle orchestration`）；最终证据文档提交与公开`main`推送在本轮收尾执行，未完成前不写成已发布。
+- 实现与统一生命周期源码基线为 `9750561`（`refactor: centralize protocol lifecycle orchestration`）；包含最终候选文档的公开提交为`28ffb66d00378e48122d5d533d2dc51d3b0e9ede`，已推送到[`Kuroneko2020/mygo`](https://github.com/Kuroneko2020/mygo)的`main`。对应GitHub Actions [`build`](https://github.com/Kuroneko2020/mygo/actions/runs/31513129105)成功完成。
 - 安装与玩家/专服验收：**未执行**。根代理确认最终产物后，才可另行授权安装，并按 `TESTING_GUIDE.md`的有序序列验证。
 
 ## 2026-08-11：Stage 9A 隐藏瞄准动作上下文（纯核心）
@@ -527,7 +527,7 @@ Fabric Loom 确认兼容后，再移除该兼容参数。长期最稳妥的工�
 
 - 不依赖 Mod Menu 的独立入口、完整高级配置菜单和连接中玩法热重载。
 - CS准心自由颜色编辑器、全部高级参数菜单和完整视觉矩阵。
-- Stage9B/10/11最终证据文档提交与公开`main`推送、exact JAR安装、单人有序测试、专服与网络条件验收。
+- Stage9B/10/11 exact JAR安装、单人有序测试、专服与网络条件验收。
 - 原版弓以外的一般一次性右键物品、弩/三叉戟/即时投射物与持续使用动作接管；`PROJECTILE_USE`仍关闭。
 - 阶段 7A 的专服、复杂物品 BYPASS 与模组 callback 实机兼容性验收。
 - Fabric 之外的 NeoForge / Forge 移植。

@@ -1,7 +1,7 @@
 # MyGO 26.2 Fabric 顺序开发计划
 
 > 最后更新：2026-08-12
-> 当前执行点：Stage 9B / 10 / 11 已合并为 Fabric 26.2 自动验证候选；最终 `clean build` 为 83 个套件、456 项测试全部通过，玩法 JAR 为 `581,496` 字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`。本批尚未安装或启动游戏，因而没有新的玩家/专服结论。阶段 8E 仍只有“核心连续路径简测可行”，完整长序列、边界回归与日志对账尚未完成。
+> 当前执行点：Stage 9B / 10 / 11 已合并为 Fabric 26.2 自动验证候选；最终 `clean build` 为 83 个套件、456 项测试全部通过，玩法 JAR 为 `581,496` 字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`。公开候选提交`28ffb66d00378e48122d5d533d2dc51d3b0e9ede`及其GitHub Actions build已成功。本批尚未安装或启动游戏，因而没有新的玩家/专服结论。阶段 8E 仍只有“核心连续路径简测可行”，完整长序列、边界回归与日志对账尚未完成。
 > 玩法规则以 [`../MYGO_DESIGN_SPEC.md`](../MYGO_DESIGN_SPEC.md) 为准；实现证据与历史结果见 [`DEVELOPMENT_PROGRESS.md`](DEVELOPMENT_PROGRESS.md)。
 
 ## 状态规则
@@ -389,4 +389,4 @@
 
 ## 当前下一步
 
-阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 现已形成一份未安装的自动验证候选：exact原版弓 `RELEASE_USE`、optional急停 ghost提示音以及 config v2 / CS Style 2～5基础外观已接线，`PROJECTILE_USE`仍关闭；最终 `clean build` 为83个套件、456项测试全部通过，玩法JAR及SHA-256见本页顶部。当前下一步是在公开源码收尾后另行安装 exact 产物，再按 `TESTING_GUIDE.md` 做玩家有序验收；专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex没有在本文档批次启动游戏。
+阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 现已形成一份未安装的自动验证候选：exact原版弓 `RELEASE_USE`、optional急停 ghost提示音以及 config v2 / CS Style 2～5基础外观已接线，`PROJECTILE_USE`仍关闭；最终 `clean build` 为83个套件、456项测试全部通过，玩法JAR及SHA-256见本页顶部，公开源码与CI也已完成。当前下一步是另行安装 exact 产物，再按 `TESTING_GUIDE.md` 做玩家有序验收；专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex没有在本文档批次启动游戏。

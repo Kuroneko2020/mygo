@@ -2,6 +2,7 @@ package dev.reasonix.mygo.mixin;
 
 import dev.reasonix.mygo.protocol.server.MyGoServerAccuracyRuntime;
 import dev.reasonix.mygo.protocol.server.MyGoServerPrimaryActionRuntime;
+import dev.reasonix.mygo.protocol.server.MyGoServerReleaseUseRuntime;
 import dev.reasonix.mygo.protocol.server.MyGoServerSecondaryUseRuntime;
 import net.minecraft.network.protocol.game.ServerboundAttackPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
@@ -69,6 +70,28 @@ abstract class ServerGamePacketListenerImplMixin {
 			CallbackInfo callbackInfo
 	) {
 		if (MyGoServerPrimaryActionRuntime.shouldSuppressRawMining(
+				(ServerGamePacketListenerImpl) (Object) this,
+				packet
+		)) {
+			callbackInfo.cancel();
+		}
+	}
+
+	@Inject(
+			method = "handlePlayerAction(Lnet/minecraft/network/protocol/game/ServerboundPlayerActionPacket;)V",
+			at = @At(
+					value = "INVOKE",
+					target = MYGO_ENSURE_SERVER_THREAD,
+					shift = At.Shift.AFTER
+			),
+			cancellable = true,
+			require = 1
+	)
+	private void mygo$guardVanillaReleaseUse(
+			ServerboundPlayerActionPacket packet,
+			CallbackInfo callbackInfo
+	) {
+		if (MyGoServerReleaseUseRuntime.shouldSuppressRawRelease(
 				(ServerGamePacketListenerImpl) (Object) this,
 				packet
 		)) {

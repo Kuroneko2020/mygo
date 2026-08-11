@@ -11,6 +11,7 @@ import dev.reasonix.mygo.client.protocol.ClientServerAccuracyState;
 import dev.reasonix.mygo.client.protocol.MyGoClientProtocol;
 import dev.reasonix.mygo.client.feedback.ClientActionFeedbackController;
 import dev.reasonix.mygo.client.feedback.ClientActionFeedbackState;
+import dev.reasonix.mygo.client.feedback.ClientCrosshairPulseState;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
@@ -35,9 +36,10 @@ public final class MyGoClient implements ClientModInitializer {
 		ClientSecondaryUseState secondaryUses = new ClientSecondaryUseState();
 		ClientPrimaryActionState primaryActions = new ClientPrimaryActionState();
 		ClientActionFeedbackState actionFeedback = new ClientActionFeedbackState();
+		ClientCrosshairPulseState crosshairPulse = new ClientCrosshairPulseState();
 		actionDispatcher = new ClientActionDispatcher();
 		ClientActionFeedbackController feedbackController =
-				new ClientActionFeedbackController(runtime, actionFeedback);
+				new ClientActionFeedbackController(runtime, actionFeedback, crosshairPulse);
 		aimProbeController = new ClientAimProbeController(
 				runtime,
 				serverAccuracy,
@@ -75,7 +77,7 @@ public final class MyGoClient implements ClientModInitializer {
 			}
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> actionDispatcher.flush());
-		VanillaSpreadCrosshair.register(accuracy, runtime);
+		VanillaSpreadCrosshair.register(accuracy, runtime, crosshairPulse);
 		BlockTargetFrame.register(accuracy, runtime);
 		ActionFeedbackHud.register(actionFeedback, runtime);
 		CalibrationHud.register(accuracy, runtime, serverAccuracy, aimProbes);

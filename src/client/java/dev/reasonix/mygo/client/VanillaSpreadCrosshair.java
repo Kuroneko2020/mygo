@@ -1,8 +1,11 @@
 package dev.reasonix.mygo.client;
 
 import dev.reasonix.mygo.accuracy.CrosshairGapMath;
+import dev.reasonix.mygo.client.feedback.ClientCrosshairPulseState;
 import dev.reasonix.mygo.client.protocol.ClientRuntimeState;
 import dev.reasonix.mygo.config.ClientAppearanceConfig;
+import dev.reasonix.mygo.crosshair.CsCrosshairLayout;
+import dev.reasonix.mygo.crosshair.CsCrosshairRect;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.AttackIndicatorStatus;
@@ -32,65 +35,80 @@ final class VanillaSpreadCrosshair {
 
 	static void register(
 			ClientAccuracyController accuracy,
-			ClientRuntimeState runtime
+			ClientRuntimeState runtime,
+			ClientCrosshairPulseState pulse
 	) {
 		HudElementRegistry.replaceElement(
 				VanillaHudElements.CROSSHAIR,
 				original -> (graphics, deltaTracker) -> {
 					Minecraft client = Minecraft.getInstance();
 					ClientAppearanceConfig appearance = runtime.view().appearance();
-
-					if (mustUseVanilla(client, appearance)) {
-						original.extractRenderState(graphics, deltaTracker);
-						return;
-					}
-					if (!appearance.vanillaCrosshairDynamicSpreadEnabled()) {
-						drawCrosshair(
-								graphics,
-								new CrosshairGapMath.ProjectedGap(0, 0),
-								appearance.centerDotEnabled()
-						);
-						drawAttackIndicator(graphics, client);
-						return;
-					}
-
-					Matrix4f projection = client.gameRenderer
-							.gameRenderState()
-							.levelRenderState
-							.cameraRenderState
-							.projectionMatrix;
-
-					if (!hasUsableProjection(projection)) {
-						original.extractRenderState(graphics, deltaTracker);
-						return;
-					}
-
-					CrosshairGapMath.ProjectedGap gap = CrosshairGapMath.project(
-							accuracy.computation().totalSlope(),
-							Math.abs(projection.m00()),
-							Math.abs(projection.m11()),
-							graphics.guiWidth(),
-							graphics.guiHeight()
+					boolean playerAvailable = client.player != null;
+					boolean gameModeAvailable = client.gameMode != null;
+					boolean firstPerson = client.options.getCameraType().isFirstPerson();
+					boolean spectator = gameModeAvailable
+							&& client.gameMode.getPlayerMode() == GameType.SPECTATOR;
+					boolean debugCrosshair = client.debugEntries.isCurrentlyEnabled(
+							DebugScreenEntries.THREE_DIMENSIONAL_CROSSHAIR
 					);
-					drawCrosshair(graphics, gap, appearance.centerDotEnabled());
-					drawAttackIndicator(graphics, client);
+					boolean mayNeedProjection = appearance.appearanceEnabled()
+							&& playerAvailable
+							&& gameModeAvailable
+							&& firstPerson
+							&& !spectator
+							&& !debugCrosshair
+							&& (appearance.csCrosshairEnabled()
+									|| appearance.vanillaCrosshairDynamicSpreadEnabled());
+					Matrix4f projection = mayNeedProjection ? projection(client) : null;
+					CrosshairRenderMode mode = CrosshairRenderMode.decide(
+							new CrosshairRenderMode.Conditions(
+									appearance.appearanceEnabled(),
+									appearance.csCrosshairEnabled(),
+									appearance.vanillaCrosshairDynamicSpreadEnabled(),
+									playerAvailable,
+									gameModeAvailable,
+									firstPerson,
+									spectator,
+									debugCrosshair,
+									hasUsableProjection(projection)
+							)
+					);
+
+					switch (mode) {
+						case VANILLA_ORIGINAL -> original.extractRenderState(graphics, deltaTracker);
+						case VANILLA_SPREAD -> {
+							CrosshairGapMath.ProjectedGap gap = appearance
+									.vanillaCrosshairDynamicSpreadEnabled()
+									? projectGap(accuracy, projection, graphics)
+									: new CrosshairGapMath.ProjectedGap(0, 0);
+							drawCrosshair(graphics, gap, appearance.centerDotEnabled());
+							drawAttackIndicator(graphics, client);
+						}
+						case CS_CUSTOM -> {
+							CrosshairGapMath.ProjectedGap gap = projectGap(
+									accuracy,
+									projection,
+									graphics
+							);
+							drawCsCrosshair(
+									graphics,
+									appearance,
+									gap,
+									pulse.pulsePixels(System.nanoTime())
+							);
+							drawAttackIndicator(graphics, client);
+						}
+					}
 				}
 		);
 	}
 
-	private static boolean mustUseVanilla(
-			Minecraft client,
-			ClientAppearanceConfig appearance
-	) {
-		return !appearance.appearanceEnabled()
-				|| appearance.csCrosshairEnabled()
-				|| client.player == null
-				|| client.gameMode == null
-				|| !client.options.getCameraType().isFirstPerson()
-				|| client.gameMode.getPlayerMode() == GameType.SPECTATOR
-				|| client.debugEntries.isCurrentlyEnabled(
-						DebugScreenEntries.THREE_DIMENSIONAL_CROSSHAIR
-				);
+	private static Matrix4f projection(Minecraft client) {
+		return client.gameRenderer
+				.gameRenderState()
+				.levelRenderState
+				.cameraRenderState
+				.projectionMatrix;
 	}
 
 	private static boolean hasUsableProjection(Matrix4f projection) {
@@ -99,6 +117,46 @@ final class VanillaSpreadCrosshair {
 				&& Float.isFinite(projection.m11())
 				&& projection.m00() != 0.0F
 				&& projection.m11() != 0.0F;
+	}
+
+	private static CrosshairGapMath.ProjectedGap projectGap(
+			ClientAccuracyController accuracy,
+			Matrix4f projection,
+			GuiGraphicsExtractor graphics
+	) {
+		return CrosshairGapMath.project(
+				accuracy.computation().totalSlope(),
+				Math.abs(projection.m00()),
+				Math.abs(projection.m11()),
+				graphics.guiWidth(),
+				graphics.guiHeight()
+		);
+	}
+
+	private static void drawCsCrosshair(
+			GuiGraphicsExtractor graphics,
+			ClientAppearanceConfig appearance,
+			CrosshairGapMath.ProjectedGap gap,
+			double legacyPulsePixels
+	) {
+		graphics.nextStratum();
+		for (CsCrosshairRect rect : CsCrosshairLayout.compute(
+				graphics.guiWidth(),
+				graphics.guiHeight(),
+				graphics.guiWidth() / 2,
+				graphics.guiHeight() / 2,
+				appearance.csCrosshair(),
+				gap,
+				legacyPulsePixels
+		)) {
+			graphics.fill(
+					rect.x(),
+					rect.y(),
+					rect.x() + rect.width(),
+					rect.y() + rect.height(),
+					rect.argb()
+			);
+		}
 	}
 
 	private static void drawCrosshair(
@@ -239,5 +297,52 @@ final class VanillaSpreadCrosshair {
 					4
 			);
 		}
+	}
+}
+
+enum CrosshairRenderMode {
+	VANILLA_ORIGINAL(false),
+	VANILLA_SPREAD(true),
+	CS_CUSTOM(true);
+
+	private final boolean drawAttackIndicatorAfterCrosshair;
+
+	CrosshairRenderMode(boolean drawAttackIndicatorAfterCrosshair) {
+		this.drawAttackIndicatorAfterCrosshair = drawAttackIndicatorAfterCrosshair;
+	}
+
+	boolean drawAttackIndicatorAfterCrosshair() {
+		return drawAttackIndicatorAfterCrosshair;
+	}
+
+	static CrosshairRenderMode decide(Conditions conditions) {
+		if (!conditions.appearanceEnabled()
+				|| !conditions.playerAvailable()
+				|| !conditions.gameModeAvailable()
+				|| !conditions.firstPerson()
+				|| conditions.spectator()
+				|| conditions.threeDimensionalDebugCrosshair()) {
+			return VANILLA_ORIGINAL;
+		}
+		if (conditions.csEnabled()) {
+			return conditions.projectionUsable() ? CS_CUSTOM : VANILLA_ORIGINAL;
+		}
+		if (!conditions.dynamicSpreadEnabled()) {
+			return VANILLA_SPREAD;
+		}
+		return conditions.projectionUsable() ? VANILLA_SPREAD : VANILLA_ORIGINAL;
+	}
+
+	record Conditions(
+			boolean appearanceEnabled,
+			boolean csEnabled,
+			boolean dynamicSpreadEnabled,
+			boolean playerAvailable,
+			boolean gameModeAvailable,
+			boolean firstPerson,
+			boolean spectator,
+			boolean threeDimensionalDebugCrosshair,
+			boolean projectionUsable
+	) {
 	}
 }

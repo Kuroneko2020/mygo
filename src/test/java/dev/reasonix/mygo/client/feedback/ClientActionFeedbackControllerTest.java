@@ -111,6 +111,53 @@ class ClientActionFeedbackControllerTest {
 		));
 	}
 
+	@Test
+	void validAuthorityPulsesWhenMarkerDisplayIsDisabledButInvalidAuthorityDoesNeither() {
+		ClientRuntimeState runtime = runtime(ProtocolCapabilities.STAGE7_SECONDARY_USE);
+		runtime.applyAppearance(appearance(true, false));
+		ClientActionFeedbackState feedback = new ClientActionFeedbackState();
+		feedback.clearForAuthorityBoundary(EPOCH);
+		ClientCrosshairPulseState pulse = new ClientCrosshairPulseState();
+		pulse.clearForAuthorityBoundary(EPOCH);
+		AtomicLong now = new AtomicLong(1_000_000_000L);
+		ClientActionFeedbackController controller = new ClientActionFeedbackController(
+				runtime,
+				feedback,
+				pulse,
+				now::get
+		);
+
+		assertFalse(controller.acceptAuthoritative(
+				EPOCH,
+				0L,
+				MarkerKind.ACCEPTED,
+				0.0,
+				0.0
+		));
+		assertEquals(6.0, pulse.pulsePixels(now.get()));
+		assertEquals(0, feedback.markerCount());
+
+		ClientActionFeedbackState invalidFeedback = new ClientActionFeedbackState();
+		invalidFeedback.clearForAuthorityBoundary(EPOCH);
+		ClientCrosshairPulseState invalidPulse = new ClientCrosshairPulseState();
+		invalidPulse.clearForAuthorityBoundary(EPOCH);
+		ClientActionFeedbackController invalidController = new ClientActionFeedbackController(
+				runtime,
+				invalidFeedback,
+				invalidPulse,
+				now::get
+		);
+		assertFalse(invalidController.acceptAuthoritative(
+				EPOCH + 1L,
+				0L,
+				MarkerKind.ACCEPTED,
+				0.0,
+				0.0
+		));
+		assertEquals(0.0, invalidPulse.pulsePixels(now.get()));
+		assertEquals(0, invalidFeedback.markerCount());
+	}
+
 	private static ClientRuntimeState runtime(ProtocolCapabilities capabilities) {
 		ClientRuntimeState runtime = new ClientRuntimeState(appearance(true, true));
 		runtime.activate(new ConnectionSession(

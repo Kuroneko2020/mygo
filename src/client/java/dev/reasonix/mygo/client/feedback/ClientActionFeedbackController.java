@@ -15,13 +15,22 @@ import java.util.function.LongSupplier;
 public final class ClientActionFeedbackController {
 	private final ClientRuntimeState runtime;
 	private final ClientActionFeedbackState feedback;
+	private final ClientCrosshairPulseState pulse;
 	private final LongSupplier monotonicNanos;
 
 	public ClientActionFeedbackController(
 			ClientRuntimeState runtime,
 			ClientActionFeedbackState feedback
 	) {
-		this(runtime, feedback, System::nanoTime);
+		this(runtime, feedback, new ClientCrosshairPulseState(), System::nanoTime);
+	}
+
+	public ClientActionFeedbackController(
+			ClientRuntimeState runtime,
+			ClientActionFeedbackState feedback,
+			ClientCrosshairPulseState pulse
+	) {
+		this(runtime, feedback, pulse, System::nanoTime);
 	}
 
 	ClientActionFeedbackController(
@@ -29,8 +38,18 @@ public final class ClientActionFeedbackController {
 			ClientActionFeedbackState feedback,
 			LongSupplier monotonicNanos
 	) {
+		this(runtime, feedback, new ClientCrosshairPulseState(), monotonicNanos);
+	}
+
+	ClientActionFeedbackController(
+			ClientRuntimeState runtime,
+			ClientActionFeedbackState feedback,
+			ClientCrosshairPulseState pulse,
+			LongSupplier monotonicNanos
+	) {
 		this.runtime = Objects.requireNonNull(runtime, "runtime");
 		this.feedback = Objects.requireNonNull(feedback, "feedback");
+		this.pulse = Objects.requireNonNull(pulse, "pulse");
 		this.monotonicNanos = Objects.requireNonNull(monotonicNanos, "monotonicNanos");
 	}
 
@@ -41,14 +60,18 @@ public final class ClientActionFeedbackController {
 			double offsetX,
 			double offsetY
 	) {
+		Objects.requireNonNull(kind, "kind");
 		ClientRuntimeState.View view = runtime.view();
 		ClientRuntimeState.Snapshot snapshot = view.snapshot();
 		ClientAppearanceConfig appearance = view.appearance();
 		if (snapshot.authorityEpoch() != authorityEpoch
 				|| !snapshot.authorityReady()
-				|| !snapshot.fullCapability(ActionCapability.ACTION_MARKER)
-				|| !appearance.appearanceEnabled()
-				|| !appearance.actionMarkerEnabled()) {
+				|| !snapshot.fullCapability(ActionCapability.ACTION_MARKER)) {
+			return false;
+		}
+		long nowNanos = monotonicNanos.getAsLong();
+		pulse.accept(authorityEpoch, actionId, nowNanos);
+		if (!appearance.appearanceEnabled() || !appearance.actionMarkerEnabled()) {
 			return false;
 		}
 		return feedback.accept(
@@ -58,15 +81,17 @@ public final class ClientActionFeedbackController {
 				offsetX,
 				offsetY,
 				appearance.actionMarkerDurationSeconds(),
-				monotonicNanos.getAsLong()
+				nowNanos
 		);
 	}
 
 	public void clearForAuthorityBoundary(long authorityEpoch) {
+		pulse.clearForAuthorityBoundary(authorityEpoch);
 		feedback.clearForAuthorityBoundary(authorityEpoch);
 	}
 
 	public void resetForSession() {
+		pulse.resetForSession();
 		feedback.resetForSession();
 	}
 }

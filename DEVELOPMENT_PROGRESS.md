@@ -1,0 +1,436 @@
+# MyGO 开发进度
+
+> 最后更新：2026-08-11
+> 当前目标：Minecraft Java Edition 26.2 / Fabric
+> 详细玩法与协议规格：[`../MYGO_DESIGN_SPEC.md`](../MYGO_DESIGN_SPEC.md)
+> 严格开发顺序与勾选状态：[`DEVELOPMENT_PLAN.md`](DEVELOPMENT_PLAN.md)
+
+## 验证边界
+
+- 不由 Codex 启动 Minecraft、`runClient` 或 `runServer`。
+- Codex 只进行源码检查、静态编译、纯 Java 单元测试和 JAR 产物检查。
+- 游戏内手感、画面、输入和多人联机均由用户实机验收。
+- 未完成实机验收的功能不得标记为“游戏内验证通过”。
+
+## 2026-08-11：阶段 8E 连续挖掘无停顿候选（已安装，核心简测通过，待完整验收）
+
+### 用户实机结论
+
+- 阶段 8 普通右键回归正常。
+- 左键连续挖掘的锁定语义正常：方块尚未挖完时，按住左键移动鼠标换目标与原版一致，没有额外等待；移动中只要新的隐藏判定仍接受目标，也能继续挖掘。
+- 唯一确认异常发生在普通生存模式成功挖掉一块之后：下一块出现可感知空拍再开始。
+- 用户明确选择“最无感、玩家感觉不到停顿”的修复方向，接受限定路径下取消原版生存 `destroyDelay = 5`，而不只恢复原版节奏。创造模式仍保留原版限速。
+- 用户随后做了一次简短实机检查，反馈新的核心连续挖掘路径“完全可行”。这证明此前最直接的块间停顿在该简测场景中已经消失。
+- 用户明确说明没有完成测试指南的完整序列。因此创造限速、至少 8 块长序列、移动连续路径、松手/换工具/转向/超距清理、左右键回归和事后日志对账仍是未验收项，不能由这次简测外推。
+
+### 已完成的根因与设计工作
+
+- 26.2 源码显示原版成功破坏后写入 `destroyDelay = 5`；MyGO 当前还会等待旧 `PrimaryMiningEndedS2C`，再发送下一枚 HELD attempt并等待permit，形成串行屏障。
+- 现有实机日志没有捕获该次连续挖掘的 `MINING_END`，所以“5 tick + END + permit RTT”是强代码结论，尚不是逐包日志实证；修复后会补结构化字段验证。
+- 已冻结最大无感设计：下一目标可用的第一个客户端tick发送 `PrimaryActionAttemptC2S`，发送并commit后立即用同一token的本地隐藏射线预测调用vanilla START；服务器仍精确校验随后到达的raw START并可纠正。
+- 为避免猜测 `REJECTED_ACTION`，新wire携带 exact `predecessorActionId`，并追加 unresolved 的 BUSY/RETRY/MISMATCH terminal outcomes。
+- 服务器 predecessor tombstone与全局64项action replay LRU分离；左右键插队不能淘汰等待中的旧lease；通过BROKEN gate的第一枚新mining action一次性claim旧tombstone。
+- 客户端最多超前预测一块；旧END不能误停新预测目标；预测块在RESULT前瞬碎时必须等自身RESULT/END，不能继续第三块。
+- 完整规格：`docs/superpowers/specs/2026-08-11-seamless-continuous-mining-design.md`。
+- TDD实施计划：`docs/superpowers/plans/2026-08-11-seamless-continuous-mining.md`。
+
+### 当前停点
+
+- 规格已完成两轮独立只读复审并关闭wire形状、sequence/replay、一次性claim、face-only回滚、BUSY高延迟和单块超前边界。
+- 当前生产源码已经形成 8E 候选：协议 minor `1`、`MINING_PIPELINE`、predecessor wire/结算、服务端一次性 predecessor 状态、客户端单块超前状态机、发送协调器和 controller/runtime 接线均已完成。
+- 普通生存 exact成功破坏路径会清除 vanilla 5 tick，并只在本地隐藏射线预测为框内 `BLOCK` 时发送带 predecessor 的新 attempt、commit 后预测 START；本地 MISS、实体、框外或未解析不会发 predecessor、不消费该流水线 actionId。
+- 创造模式、失败、方块未挖完时换目标与特殊物品 `BYPASS` 保持阶段 8 基线；服务器 permit、predecessor gate、方块同步和纠正仍具有最终优先级。
+- 候选最多超前一块；预测块若在 RESULT 前完成，也必须等待自身 RESULT/END，不能扩展到第三块。
+- primary/secondary/protocol 合并回归为 24 个套件、117 项；最终全量为 61 个套件、309 项，均为 `0 failures / 0 errors / 0 skipped`。独立复审另重跑 6 个核心套件、51/51 通过；`clean build` 成功。
+- 最终玩法 JAR 为 `482,718` 字节，SHA-256 `2AB26F4FD8DD4B7F2784EBE766902E1A534051D6A3B4F847505176ED3FB40915`。安装前确认只有无窗口 Gradle daemon，游戏/启动器相关进程为 0；旧阶段 8 JAR 已按原哈希归档，新候选已安装且构建/安装哈希一致。Codex 没有启动游戏。
+- 当前玩家证据层级为“核心连续挖掘简测通过”；完整阶段 8E 实机验收和日志对账仍未完成。
+
+## 已完成
+
+### 规格
+
+- 锁定“实际水平移速越大，扩散硬下限越大”的核心曲线。
+- 锁定基础速度曲线的 `34%` 精准阈值、`95%` 地面封顶、`0.25` 指数。
+- 锁定移动、空中、竖直速度、落地残留与总扩散公式。
+- 锁定中心偏置采样：`radius = U * totalSlope`。
+- 锁定隐藏实际准心，不修改玩家镜头。
+- 补充公开先例调研与 MyGO 的差异定位。
+- 补充 `APPLY / BYPASS / ADAPTER` 兼容策略，避免枪械模组重复计算移动扩散。
+- 2026-08-06 根据首轮手感反馈，将目标明确为 CS 操作反馈映射而非数值复刻；潜行 `0.15` 已通过实机确认。旧地面恢复实现曾获首轮整体反馈正常，但 2026-08-07 的细分复测发现普通地面松键尾段仍被 `34%` 阈值提前硬切；现已换为独立 `recoveryScale`，其自然尾巴、落地尾巴与最终归零已通过复验。
+- 因 Minecraft 方块操作对原 `9.93°` 最大扩散仍过于宽容，地面最大半角已提高到 `15°` 并完成实机冻结。
+- 锁定方块有效命中区 `OFF / DYNAMIC / FIXED` 三模式；默认 `DYNAMIC` 的首轮 `0.65` 实测仍过于宽松，现把最大不精准时最小边长收紧为 `0.40`（有效面积 `16%`）；`0.5` 仍表示边长减半、有效面积为 `25%`。
+- 锁定当前目标表面框线与动作后白点/红叉 `0.12s` 反馈；后者必须等待双端隐藏射线，当前不能伪造。
+
+### 工程
+
+- 基于 Fabric 官方 26.2 示例建立独立工程。
+- 工具链：
+  - Java 25
+  - Gradle 9.5.1
+  - Fabric Loom 1.17.17
+  - Fabric Loader 0.19.3
+  - Fabric API 0.156.0+26.2
+- 使用 common/client 分离 source set。
+- 模组 ID 为 `mygo`，版本为 `0.1.0`。
+
+### 纯数学内核
+
+- `AccuracyProfile`
+  - 保存服务器权威参数。
+  - 对 NaN、Infinity、负数、零参考值和错误阈值顺序进行严格校验。
+  - 客户端默认参考值来自 26.2 两次一致的实机测量，不凭旧版本经验猜测。
+- `AccuracyMath`
+  - 实际水平速度向量长度。
+  - 地面移动扩散。
+  - 受真实速度硬下限约束的自然/反向精度恢复状态；独立 scale 按 base-10 指数衰减，不再被 `34%` 基础曲线阈值硬切。
+  - 稳定潜行小扩散与标准移动/恢复惩罚取最大值。
+  - 空中基础扩散和竖直速度曲线。
+  - base-10 落地残留衰减。
+  - 移动项与空中项相加后总封顶。
+- `BlockTargetRegionMath`
+  - `pressure = clamp(totalSlope / groundMaxSlope, 0, 1)`，因此移动、空中和落地残留共同收紧命中区。
+  - `OFF` 返回完整边长，`DYNAMIC` 在线性区间 `1.0 → 0.40` 变化，`FIXED` 返回配置边长。
+  - 边长比例与面积比例分开计算；`0.5` 边长严格对应 `0.25` 面积。
+- `SpreadSample`
+  - 接收两个 `[0, 1]` 样本。
+  - 生成中心偏置二维 slope 偏移。
+  - 零扩散严格返回中心方向。
+  - 不修改玩家镜头。
+
+### 客户端准心原型
+
+- 在 `END_CLIENT_TICK` 按本 tick 实际位置差采样，不使用输入意图速度。
+- 使用锁定的地面、空中和落地残留公式计算客户端视觉扩散。
+- 未乘载时依赖原版真实落地状态；悬挂梯子、鞘翅与悬空击退会进入空中状态。
+- 乘载时统一采样 `root vehicle`，并用真实碰撞支撑、流体、轨道或
+  `#mygo:vehicle_support` 判断底盘支撑。
+- 将原版 15×15 准心纹理切分成四臂，保留原版反色渲染管线。
+- 用当前相机投影矩阵与 GUI 尺寸把方向 slope 分别投影为水平、垂直像素距离。
+- 复刻原版准心攻击冷却指示器，避免启用扩散后丢失。
+- 第三人称、观察者和 F3 三维准心回退原版绘制。
+- 仅在 F3 调试界面显示速度、空中状态、总 slope 与实测参考值。
+- F3 同时显示实际速度目标 ratio、即时硬下限、独立 recovery scale、最终移动 scale、潜行慢速状态、反向恢复状态和输入方向点积。
+- 自动锁存未乘载地面水平速度峰值与向上空中竖直速度峰值，用户可以在动作完成后截图，不必读取瞬时值。
+- 地面最大 slope 已从 `0.17506 / 9.93°` 提高到 `tan(15°) ≈ 0.26795` 并通过首轮实机验收，不修改动态 FOV。
+- 已加入客户端方块有效区框线原型：
+  - 只读取已经按原版方块交互距离产生的中心射线方块命中结果；
+  - 按当前 `VoxelShape` 面片居中缩放，不扫描全视野，也不隔墙寻找目标；
+  - 主动使用弓、弩、三叉戟或 `#mygo:ranged_aim_items` 时隐藏；
+  - 完全精准且边长为 `1.0` 时默认不额外绘框；
+  - F3 增加 `pressure / side / mode`。
+- 玩法参数与外观参数已拆开：`BlockTargetProfile` 持有未来由服务器同步的模式和边长，`BlockTargetSurface` 是客户端/服务端共用的确定性表面解析器，`ClientBlockTargetSettings` 只持有框线和点击标记的显示设置。
+- 框线与其他外观偏好已写入客户端 JSON 配置；当前有限菜单可即时预览并保存已接入的外观子集。
+- 该客户端原型阶段只预留白点/红叉颜色与 `0.12s` 时长结构；阶段 7A 后已接入权威结果标记，阶段 8 继续复用同一反馈控制器。
+
+### 阶段 2：动作入口与配置数据层
+
+- 已冻结 26.2 左击、右键、挖掘、释放使用与投射物的唯一外层 token 边界，以及服务端统一执行器方向；具体证据见 `ACTION_ENTRY_RESEARCH.md`。
+- 已实现服务器玩法配置 `config/mygo-gameplay.json` 与客户端外观配置 `config/mygo-client.json`。
+- 两类配置支持严格校验、格式版本、v0 → v1 迁移、`.bak` 恢复与同目录原子替换。
+- 主文件与备份同时损坏时保留原文件并使用关闭玩法的安全默认值，不会 fail-open。
+- 玩法配置仍只在完整启动时进入 live revision；有限菜单只暂存下一次启动值，没有连接中玩法热重载入口。
+
+### 阶段 3：确定性协议纯内核
+
+- 已实现 `AccuracySnapshot / moveSeq / actionId / actionKind / AimToken`、固定上限缓存、TTL、浮点 epsilon 与动作序列状态机。
+- 确定性随机固定为 `sessionSeed + actionId + actionKind`，带跨 JVM 固定向量测试。
+- 协议纯内核规定 token 与快照同时绑定配置 revision 和 authority epoch；完整动作边界清空快照、序列及长动作状态，并旋转 session seed，避免 actionId 归零后复用旧随机序列。该能力在阶段 7A 已接入真实动作，阶段 8 的左右键共享序列继续复用。
+- 长动作不能覆盖已有动作；结束/取消使用 token 身份 compare-and-clear，延迟旧结束事件不能清掉新动作。
+
+### 阶段 4：配置阶段握手与运行模式候选
+
+- 已实现 Fabric `CONFIGURATION` 阶段 Hello/Ack、200 tick 超时、协议版本、能力位和单终态竞态保护；集成服务器与专服复用同一 common 实现。
+- 已实现 `FULL / VISUAL_ONLY / DISABLED`：外观关闭时可完全回到原版，客户端-only 不显示会暗示玩法生效的方块框。
+- 该阶段 4 候选当时只提供 `TARGET_REGION_PREVIEW`，真实动作有意保持 `BYPASS`；当前源码已在阶段 7A/8 原子开放普通右键、普通左键和挖掘能力，投射物与释放使用仍未开放。
+- common 源码静态检查为 0 个客户端类引用；本地 Fabric 集成服务器 `FULL / VISUAL_ONLY / DISABLED` 已实机验收，客户端-only 真连接与专服拒绝仍待验收。
+
+### 2026-08-07 首轮有限配置菜单候选
+
+- 用 Minecraft 原版 UI 组件实现总页、客户端外观页和玩法页；当前游戏内入口通过可选 Mod Menu 20.0.1 提供。
+- 外观页已接入：外观总开关、原版准心动态四臂、独立中心点、方块有效区框线、精准时完整框和框线粗细。改动即时预览，Done 原子保存到 `mygo-client.json`；Cancel、Esc、保存失败或外部换屏均回滚未保存预览。
+- 玩法页已接入：玩法总开关、左右键随机配置值、`OFF / DYNAMIC / FIXED`、动态最小边长和固定边长。Done 只写入下一次完整启动配置，不改变当前 live snapshot 或 revision。
+- 远程服务器已完成握手时展示服务器同步玩法值且只读；未握手或未安装 MyGO 时不展示伪造默认值，只提示服务器未提供配置。
+- Mod Menu 仅为 `compileOnly` 与 `suggests`，没有打入 MyGO JAR，也不是 Fabric `depends`。当前尚无不依赖 Mod Menu 的独立菜单入口。
+- CS 准心编辑器、急停提示音及完整高级配置仍未实现；权威点击标记已在阶段 7A 接入。`FULL` 中左右键随机值现分别控制已开放的普通右键与普通左键 bundle，`VISUAL_ONLY / DISABLED` 仍不接管动作。
+- 用户已实机确认：菜单正常，Cancel/Esc 可回滚，Done 立即保存，恢复默认值正常；本地 `VISUAL_ONLY` 与 `DISABLED` 均按设计生效。
+
+### 2026-08-07 地面恢复修复与阶段 5 首批权威诊断
+
+- 根因：旧客户端在 `accuracyRatio` 上从 `0.95 → 0.34` 线性恢复，再经过基础速度曲线；状态跨过 `0.34` 时会从仍较明显的 scale 直接归零，所以地面自然停车看起来瞬间收回，而空中残留没有该硬切。
+- 修复：地面状态改为独立 `recoveryScale = max(instantFloorScale, previous × 10^(-dt / T))`；自然停车保留 `T=0.20s`，反向候选在仍高于精准区时使用 `T=0.08s`，每个 T 表示残留降到上一值的 10%，并使用 `1e-3` scale epsilon 最终归零。后续“跨入精准区瞬时收准”修正在下一节记录。
+- `34%` 仍是当前真实速度的基础精准阈值；潜行和真实移动产生的即时 scale 始终是恢复不能突破的硬下限。地面 recovery 与空中/落地残留分开，反向恢复不会加速空中尾巴。
+- 新增 common 纯 `AccuracyStateMachine`，客户端预测和服务端诊断复用同一离散更新；旧 ratio API 只保留兼容和诊断用途。
+- 新增服务端每连接 `ServerAccuracySession`：
+  - 速度使用 26.2 服务器包处理器已经接受并写入的 `ServerPlayer.getKnownMovement()`，不是客户端提交的自报速度字段；
+  - 首帧只建基线；玩家实体、维度、root vehicle 或 tick 连续性变化时清缓存、重置 moveSeq 并旋转 authority epoch；
+  - 快照查找必须同时提供正确 epoch，避免边界后旧 `seq=0` 命中新 epoch；
+  - 同维位置跳跃只使用已应用 movement，因此不会制造传送速度尖峰；后续已补显式传送/重生 reset 与 epoch 旋转。
+- 服务端物理支撑不信任网络包携带的 `onGround/horizontalCollision`：玩家脚底使用世界碰撞薄层；悬挂梯子、无支撑流体、鞘翅等归为空中；载具使用 root vehicle、真实碰撞、流体、轨道或 `#mygo:vehicle_support`。
+- 反向恢复意图复用原版 `getLastClientMoveIntent()` 世界坐标输入，与上一服务器已应用速度做点积；服务器再沿输入轴两侧做世界碰撞探针。该状态只是恢复候选，不能直接证明急停成功或播放提示音。
+- 新增完整 `AccuracySnapshotS2C` 只读诊断包和固定 enum wire ID。客户端只把最新、同 revision、递增 epoch/seq 的快照显示在 F3，不将其喂给准心或动作。
+- 该阶段 5 诊断候选当时的 `SERVER_CAPABILITIES / CLIENT_CAPABILITIES` 只有 `TARGET_REGION_PREVIEW`，没有动作接管；当前源码能力状态以阶段 8D 记录为准。
+
+### 2026-08-07 急停阈值修正与显式 authority 边界
+
+- 用户已实机确认：自然停车具有预期慢尾巴，W/S 与 A/D 反向操作比自然停车更快，跳跃落地尾巴正常，最终静止严格归零；左右键、放置和挖掘仍保持原版。F3 截图同时确认集成服务器快照持续到 `seq=4135`，普通地面为 `air=false/SOLID_GROUND`。
+- 复核 CS2 机制后纠正当前语义：反向键不是 keydown 无条件清零，而是先通过反向加速度降低真实速度；移动速度跨入约 `34%` 精准区时，移动不精准度立即消失。上一候选在跨阈值后仍保留 `0.08s` 尾巴，因此成功急停的收准结果不够直接。
+- common `AccuracyStateMachine` 现仅在合法 `COUNTER_STOP` 候选首次进入 `preciseRatio` 时，把地面 `recoveryScale` 直接设为 `instantFloorScale`。普通地面即为 0；潜行即时下限、当前高速下限和独立空中/落地残留不会被清除。
+- 新增客户端/服务端共用 `CounterStopDetector`：必须从 `R=0.36` 以上由世界坐标反向输入武装；持续反向或一次释放宽限内才能跨入 `P=0.34` 并触发 snap。自然松键、已经自然减到低速后补按反向键、长时间依靠自然摩擦停车、空中、载具或无资格碰撞状态均不能清掉自然尾巴。
+- 这个 snap 仍只是“有效反向候选进入精准区”，不能直接当作未来提示音成功事件。提示音仍必须由第 9/阶段 10 的自然减速影子证明实际玩家至少早一个服务端 tick 进入精准区。
+- `ServerAccuracySession.invalidateAuthorityBoundary()` 会清快照、恢复/空中状态、急停检测器和 `moveSeq`，旋转 epoch，并让下一帧只建立新基线；同一边界的重复钩子在新基线前幂等。
+- Fabric `ServerPlayerEvents.AFTER_RESPAWN`、`ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL` 与一个只观察 `ServerGamePacketListenerImpl.teleport(PositionMoveRotation, Set<Relative>)` HEAD 的生命周期 Mixin，覆盖重生、换维度、同维传送和服务器位置纠正。它不取消传送、不修改玩家位置，也不接管任何动作。
+- Mixin 对原版 `updateAwaitingTeleport()` 的同一待确认传送重发作窄范围去重，避免每 20 tick 重发都重复旋转 epoch。客户端与服务器急停资格也统一使用同一个输入轴双向世界碰撞探针。
+- 新增 `AuthorityBoundaryS2C(configRevision, authorityEpoch)`：显式传送/重生与载具、实体、维度、tick 连续性等内部边界都会发送；客户端保存 epoch 下限、拒绝旧快照、清理旧准心预测并推进 runtime epoch。若边界包丢失，新 epoch 的首个快照仍会补做同一 reset。
+- 该阶段当时尚未启用隐藏射线动作、token 或标记；阶段 7A 已补齐 authority tuple 的 seed/actionId 原子旋转，阶段 8 在同一边界清理普通左键和挖掘 lease。急停音至今仍未实现。
+
+### 2026-08-08 阶段 6A：F3 双端隐藏射线只读探针
+
+- 新增 dependency-free `AimViewBasis / ResolvedAimOffset / HiddenAimResolver / AimRay`：token 只锁定相对 slope 偏移，不保存绝对 yaw/pitch 或世界方向；动作若以后持续跨帧，可按当时视角重新投射而不拽镜头。精确向上/向下视角也有稳定正交基。
+- 新增 `MinecraftHiddenRaycaster` 普通路径，镜像 26.2 `LocalPlayer.pick`：动作眼睛起点、方块 `OUTLINE/NONE`、实体 `CAN_BE_PICKED`、方块/实体各自触及距离、方块先截断实体，只有严格更近的实体才胜出；带 `DataComponents.ATTACK_RANGE` 的特殊路径明确返回 `UNSUPPORTED_ATTACK_RANGE`，不以近似实现冒充兼容。
+- `BlockTargetSurface.resolveDetailed()` 现在区分 `RESOLVED / INVALID_HIT / UNRESOLVED_FALLBACK`。共享射线只评价首先命中的 `VoxelShape` 表面及其动态有效区；无法解析时诊断显式报告保守降级，不向后方方块穿透或重抽。
+- 新增独立能力位 `HIDDEN_RAY_DIAGNOSTIC` 和固定 wire payload：客户端仅在 `F3 + FULL + capability + 同 revision/epoch 的最新服务器快照` 时发送。该阶段 6A 候选当时真实动作能力全部关闭；后续阶段 7A/8 的正式动作协议与诊断 probe 仍保持独立。
+- 客户端 Mixin 只在 `Minecraft.startAttack()Z` 与 `startUseItem()V` 的外层资格通过、中心目标分类前各观察一次；两处均 `require=1`、`cancellable=false`，不写 `hitResult`、旋转、延迟或 gameMode，也不取消、替换、补发原版动作。
+- 同一连接使用跨 authority epoch 单调递增的独立 `probeId`，因此当前稳定 session seed 不会在 `moveSeq` 重置后重复同一随机样本；断线/新握手才重置 probe 序列。正式动作接管前仍必须把新 seed、action sequence 与 authority epoch 原子旋转，本探针不能替代该门槛。
+- 服务端按 `sessionSeed + probeId + actionKind` 和权威 `AccuracySnapshot` 独立重算，缓存最近 64 个结果；重复 probe 返回相同结果，不重抽。客户端 F3 分开显示 offset/direction 数学差与 client/server 世界射线目标、有效区差，避免把网络时序造成的世界差异误报成 RNG 错误。
+- authority 边界清 pending/最后对账但不复用 probeId；新连接重置全部状态。客户端本地预测异常仍发送同号请求并显示 `INTERNAL_ERROR`；若诊断包仍发生向前缺号，服务器只对不授权动作的 probe 序列清缓存并从收到的 ID 安全重建，正式 `ActionSequenceTracker / ProtocolSessionState` 语义不变。
+- 新增稳定的客户端 INFO 记录 `MYGO_DIAG v=1`：`SENT` 只在网络发送正常返回后写入，`RESULT` 只在 revision/epoch/probe 身份校验并接受后写入，`BOUNDARY` 只在 epoch 实际推进时写入并区分显式包与快照补救。非方块或拒绝结果的有效区比较明确写 `NA`，不会把“不适用”伪装成匹配。F3 现在只作为显式探针记录开关，玩家按固定顺序操作并关闭游戏后可由 Codex 直接解析 `latest.log`。
+- 该阶段 6A 批次没有白点/红叉、连续挖掘或实际随机动作，因此当时所有动作按屏幕中心执行；这是已完成的历史基线，不代表当前阶段 8 静态候选。急停音和投射物至今仍未实现。
+
+### 2026-08-08 阶段 6A 结构化日志实机对账
+
+- 用户按测试指南完成固定顺序并正常关闭游戏；随后确认 `game_like_java_count=0`、`windowed_java_count=0`，只读解析实例 `logs/latest.log`。
+- 日志精确得到 `26 SENT + 26 RESULT + 2 BOUNDARY`。probe `0..25` 连续且每个恰好一对；地面静止 14 次、地面移动 6 次、空中 6 次，主动作和副使用各 13 次，完整覆盖本轮预定分组。
+- 26 对均为 `C/S=OK/OK`、`replay=false`；`offDelta` 与 `dirDelta` 全部严格为 `0.00000000`，目标不一致 0 次、有效区不一致 0 次。实际包含方块 7 次、MISS 19 次；方块有效区为 `ACCEPTED` 3 次、`OUTSIDE` 4 次，双端全部一致。
+- F3 关闭段没有产生 probe；关闭前最后一项为 21，下一条 boundary 的 `nextProbe=22`，随后仍从 22 继续。日志只能证明没有隐藏分配/发送，用户具体点击次数来自既定实机步骤。
+- `/tp` 产生且仅产生 epoch `1->2`，重生产生且仅产生 epoch `2->3`；两者均为显式 `PACKET`，probe 跨边界继续递增，moveSeq 在各自新 epoch 安全重建。
+- 全日志没有 WARN/ERROR/FATAL、异常堆栈、`SEQUENCE_GAP`、`AUTHORITY_MISMATCH`、重同步、内部错误或 MyGO/Fabric/Mixin/network 报错；客户端为 `FULL / revision 1 / capabilities 0x101`，世界与集成服务器正常保存退出。
+- 本轮没有实体命中、`ATTACK_RANGE` 特殊物品、梯子/鞘翅/击退/流体/载具样本；这些路径仍没有实机证据。日志分析完成后，用户另行明确确认肉眼所见的实际左右键动作也正常，没有偏移、拒绝或重复；阶段 6A 至此完成数据与玩家可见双重验收。
+
+### 2026-08-08 阶段 7A：普通右键权威结算与点击标记候选
+
+- `ServerAccuracySession` 成为真实动作唯一 authority：每次传送、纠正、换维、重生或采样断点会原子执行 `epoch + 1`、换新随机 seed、清快照并把真实 action sequence 重置为 `0`。`AuthorityBoundaryS2C` 同步完整 tuple；若新 epoch 快照先到，客户端先进入 `authorityReady=false` 并停止分配动作，正式边界包补齐 seed 后再恢复。
+- 新增严格的真实动作 reserve/send/commit：客户端只有在自定义包发送调用正常返回后才提交 `actionId`；发送前异常会精确清 pending 并取消 reservation，下一次仍复用服务器期待的 ID，不产生永久 gap。服务端 gap 只拒绝，不采用阶段 6 只读 probe 的诊断重建规则。
+- 阶段 7A 的共享策略只接管空手和运行时类型精确为 `BlockItem` 的普通右键。特殊 `BlockItem` 子类、桶、食物、工具、弓弩、投射物、持续使用、`ATTACK_RANGE` 与未知模组物品整次 `BYPASS`，客户端不取消，服务器也不拦截原版包。
+- 客户端在原版已设置 `rightClickDelay=4` 且确认手部可用之后、进入主副手循环之前取消整次原版手循环并暂存该物理点击；到 `END_CLIENT_TICK`、原版已发送本 tick 输入/移动/tick-end 包后，再同步选中槽并发送 `SecondaryUseAttemptC2S`。发送失败保持 fail-closed，不回退原版包绕过 authority。
+- 服务端用该 token 和对应权威移动快照只解析一次隐藏射线，并保留同一份原始 `EntityHitResult / BlockHitResult`。同一 token 按 MAIN_HAND → OFF_HAND 完整执行实体、方块、同手 `Item.use` fallback；MISS、动态有效区 OUTSIDE 在任何原版 core 前拒绝，不能穿透或借副手绕过。
+- 原版 `handleInteract / handleUseItemOn / handleUseItem` 在 `ensureRunningOnSameThread` 之后增加防绕过 guard。只要完整权威路线已协商且物品属于本阶段接管范围，即使 accuracy/result 基础设施异常也 fail-closed；JOIN 另行验证 Accuracy、AuthorityBoundary、SecondaryUseResult 三条必需 play channel，缺失会断开而不是放行原版动作。
+- 结算只在服务端完成后返回：`AIM_ACCEPTED` 携带消费手、分支和 swing 语义；MISS、OUTSIDE 或原版未消费为可视拒绝；authority、snapshot、sequence、BYPASS 与内部错误不伪造落点标记。重复 result 不会重复动作、摆手或刷新标记寿命。
+- HUD 标记使用点击瞬间相对 slope 投影：成功为默认白色 `3x3` 点，拒绝为默认红色 `5x5` 叉，默认 `0.12s`、最多 `2s`、队列上限 64。第三人称、旁观、F1、F3 隐藏但继续计时；边界、断线和新会话会清理。菜单现已开放标记开关和持续时间，颜色仍使用持久化配置字段的默认值。
+- F3 开启时，真实右键会额外写 `MYGO_ACTION v=1 event=SENT/RESULT`，包含 action/move/revision/epoch、移动分类、outcome、expectedNext、手、分支、偏移、方向、目标和有效区；它只记录已通过本地身份链的结果，便于用户按顺序操作后直接审计 `latest.log`。
+- 静态测试不等于实机动作验收；这一条是当时的首轮门槛。上述框内/框外、移动偏移、无重复放置、复杂物品原版行为及边界项目后来已由用户实机确认正常。
+- 首轮候选构建运行 48 个测试套件、222 项测试，`0 failures / 0 errors / 0 skipped`；`clean build` 成功。构建与实例安装 JAR 大小均为 `347,685` 字节，SHA-256 均为 `4B482E8B74036F89FCA5B79B769A3544DCDAF05A67B55A67C7AC412C353CADC6`。安装前确认 `game_like_java_count=0 / windowed_java_count=0`，没有启动游戏。
+- 被替换且已通过阶段 6A 双端日志与肉眼验收的 JAR 已归档到 `../旧版/2026-08-08--阶段6A按序日志实机验收版-943C8E72/`，原文件哈希复核为 `943C8E725A73141AFDE449EA5C12B8B1341A44894DC7CB675599B409B3BED1F8`。
+
+### 2026-08-08 阶段 7A 首轮实机与急停动作时序修复
+
+- 用户完成首轮实机后反馈其余项目正常，但发现一个明确的玩家可见差异：成功反向制动时可见准心已经瞬时归零，同一瞬间放置仍可能使用旧移动扩散，必须额外等待一下才准。因此首轮候选不能作为最终阶段 7A 验收版。
+- 26.2 实际调用顺序已核实：`Minecraft.handleKeybinds()` 先触发右键边界，`LocalPlayer.tick()` 随后才发送更新后的输入与移动，客户端 tick 尾部再发送 `ServerboundClientTickEndPacket`。旧实现若在右键边界立即发自定义动作，服务器只能看到上一客户端 tick 的运动状态。
+- 已接管点击现在进入上限 64 的 FIFO，并在 Fabric `END_CLIENT_TICK` 统一发送；此时同一连接上的输入、移动和 tick-end 包已先入队。相邻点击逐项 reserve/send/commit，单项异常不会打断后续项；authority 边界、断线和新会话会清空队列。
+- 服务端动作包到达后立即复用常规采样器捕获 vanilla 已接受的 `knownMovement / lastClientMoveIntent / support / collision / slow`，但不把动作样本写回常规快照。`ResolvedActionAccuracy` 始终保留已发行 snapshot 作为 token 身份，只让正式隐藏射线使用动作时刻的有效 `AccuracyStateStep`。
+- 若动作样本仍在最近 canonical server tick：输入完全相同就复用 canonical step；发生变化则从当前 canonical state 和 detector 副本以 `elapsed=0` 精炼，因此反向制动跨进 `34%` 阈值可立即 snap，自然恢复不会凭空多走一帧。只有动作落在 `baseline+1` 才预演正常 `0.05s`。预演不分配 `moveSeq`，也不修改 detector、恢复状态、快照、epoch 或 action sequence。
+- 已增加快速转向反例：`T-1 +X → canonical T +Z → current -X` 不能跨过最近方向相对旧 `+X` 伪造急停；真正相对最近方向的反向输入仍即时 snap。另覆盖自然停止同 tick 不重复恢复、重复预演稳定、序号/authority 不变和 detector copy 独立。
+- 正式射线改用 movement fence 之前由 vanilla 已接受的服务器玩家 yaw/pitch，不再信任请求自报视角；请求字段仅为 wire 兼容诊断。有效 slope 同时用于确定性偏移和动态方块有效区压力，结算仍 echo 客户端请求的 `moveSeq`，较新的内部 identity 不改变 wire 身份。
+- `ATTACK_RANGE` 兼容门控同时修正为共享检查主手与副手真实 `ItemStack`；带该组件的精确 `BlockItem` 也会整次 `BYPASS`，不再错误检查通常为空的 `getActiveItem()`。
+- 本轮全量自动测试为 49 个套件、233 项，`0 failures / 0 errors / 0 skipped`。这只证明纯状态、协议和静态接线；“急停收准同一瞬间放置已不偏”后来由用户完成聚焦实机复验并确认正常。
+- 最终 `gradlew clean build` 成功；构建与安装 JAR 均为 `353,188` 字节，SHA-256 均为 `3B15971F7B5832B1B27ABA8B74395B43ABCA1195A354D3C04AB4051FD88DF9B3`。安装前再次确认 `game_like_java_count=0 / windowed_java_count=0`；唯一 Java 进程为无窗口 Gradle daemon，没有启动游戏。
+- 首轮阶段 7A JAR 已归档到 `../旧版/2026-08-08--阶段7A首轮实机通过但急停动作慢一拍-4B482E8B/`；归档文件为 `347,685` 字节，SHA-256 复核为 `4B482E8B74036F89FCA5B79B769A3544DCDAF05A67B55A67C7AC412C353CADC6`。
+- 用户安装该时序修复候选后完成普通右键复测，并明确反馈“右键测下来没啥问题了”。据此，阶段 7A 在集成服务器上的急停同 tick 结算、普通放置和既有右键回归门槛记为通过；这仍不替代专服、客户端-only 真连接或一般模组物品兼容性验收。
+- 阶段 7A 至此冻结为阶段 8 的回滚基线：安装 JAR SHA-256 为 `3B15971F7B5832B1B27ABA8B74395B43ABCA1195A354D3C04AB4051FD88DF9B3`。后续左键/挖掘若影响共享 authority、movement fence、marker 或隐藏射线，必须回归该右键基线。
+
+### 2026-08-09 阶段 8A～8D：普通左键与连续挖掘静态候选
+
+本节记录的是最新候选事实。8A～8D 已完成实现和原子能力开放，并已完成构建、哈希、阶段 7A 归档及测试实例安装；但还没有用户实机结果，因此仍只能称为**静态/自动验证候选**。阶段 7A 是最后一份已由用户确认的实机基线。
+
+#### 8A：共享 FIFO、协议与身份状态
+
+- 新增一个客户端共享、有界的 `ClientActionDispatcher`。左键和右键都只在物理入口入队，统一在 `END_CLIENT_TICK` 按进入顺序 flush；actionId 到该项真正发送时才 reserve。flush 只处理开始时已有的批次，回调重入项留到下一 tick。
+- 已把阶段 7A `ClientSecondaryUseController` 迁入共享 FIFO，保留既有 `SecondaryUseAttempt/Result` wire、`MYGO_ACTION` 日志、白点/红叉和实机语义。
+- 新增 `PrimaryActionAttemptC2S / PrimaryActionResultS2C / PrimaryMiningEndedS2C`、固定 codec、`ServerPrimaryActionSession` replay cache、客户端 pending/active 状态和完整身份匹配。过期、重复或不匹配的 result/end 不能清除新 lease。
+- 客户端只按 `reserve → remember → send → commit` 提交全局序列；发送前失败会精确取消 reservation。左键随机关闭仍消耗 actionId，只让确定性偏移为零。
+
+#### 8B：一次隐藏主动作
+
+- `Minecraft.startAttack()` 在原版通用资格通过、中心 `hitResult` 分类之前交给普通左键 router；服务端使用同一 token 和动作时刻权威精度，一次决定 `ENTITY / BLOCK / MISS / OUTSIDE`。
+- `ENTITY` 分支仅由服务端对隐藏射线认可的单一实体执行一次攻击；raw vanilla entity attack 被防绕过 guard 抑制，避免中心目标再攻击一次。
+- `BLOCK` 分支只返回一枚绑定隐藏 `BlockPos + face + AimToken` 的 permit，不在自定义包处理期间预先调用原版挖掘 START。MISS、框外与原版不允许的动作只结算拒绝。
+- 权威结果复用既有 action marker：接受白点、拒绝红叉。F3 时左键写 `MYGO_PRIMARY v=1 event=SENT/RESULT`，与右键 `MYGO_ACTION` 分开但共享 actionId 序列。
+
+#### 8C：permit 驱动的原版挖掘闭环
+
+- 客户端只有收到 BLOCK permit 后才对隐藏目标调用一次原版 `MultiPlayerGameMode.startDestroyBlock`；服务端 raw guard 只放行精确匹配的下一枚 `START_DESTROY_BLOCK`，原版处理完再把 pending permit 转为 active lease。
+- active 期间继续使用原版 `continueDestroyBlock`、裂纹、音效、破坏速度、STOP、ABORT 与 delayed destroy。STOP/ABORT 仅接受同一块；未经授权、错目标或错阶段的包会 ACK 预测 sequence、拒绝并同步相关方块。
+- 一块方块锁定一枚 token、一份相对 offset 和 sampled slope。玩家之后移动或停下不会给当前块重抽；当前 yaw/pitch 每 tick 重建视角基，只要隐藏射线不再首先命中同一块就合法结束。
+- 当前块被挖掉并经过原版 destroy delay 后，长按才进入下一次 held attempt；下一块按那一刻的服务器速度、epoch 和新 actionId 重新随机。
+- 已覆盖结果前松手、START 失败、瞬挖/创造、delayed finish、目标/方块消失、换槽/工具、转镜头、超距、客户端 BROKEN、内部错误以及 cooldown 排空。
+
+#### 8D：能力原子开放、特殊物品与 JOIN 门禁
+
+- `SERVER_CAPABILITIES / CLIENT_CAPABILITIES` 现为 `STAGE8_PRIMARY`；玩法开启时 `STAGE8_REQUIRED` 同时要求 `PRIMARY_ATTACK + MINING`，并保留 `SECONDARY_USE + ACTION_MARKER + ACTION_AUTHORITY_SYNC + TARGET_REGION_PREVIEW`。普通左键 bundle 不会只开攻击或只开挖掘。
+- `MyGo.onInitialize()` 已注册 `MyGoServerPrimaryActionRuntime`；服务器 JOIN 同时检查 `AccuracySnapshotS2C`、`AuthorityBoundaryS2C`、`SecondaryUseResultS2C`、`PrimaryActionResultS2C` 与 `PrimaryMiningEndedS2C` 可发送，缺任一基础设施即断开，不能悄悄放行 raw 包。
+- 普通主手若带 `DataComponents.PIERCING_WEAPON`（含 STAB 路径）或显式 `ATTACK_RANGE`，客户端与服务端共享 policy 整次 `BYPASS`。该路径保留原版特殊攻击，不用普通单目标隐藏射线冒充兼容。
+- `VISUAL_ONLY / DISABLED` 没有完整 gameplay capability，左键、右键、挖掘均保持原版；`FULL` 才进入权威 bundle。
+
+#### 清理矩阵
+
+| 边界或中断 | 客户端处理 | 服务端处理 | 旧动作能否延续 |
+|---|---|---|---|
+| 结果前松手 | queued/in-flight 标记 released；BLOCK 结果到达后立即 STOP/ABORT，不遗留活动裂纹 | 结算原 actionId，但不重复执行 | 否 |
+| START 失败、方块先消失 | 停止本地 destroying，清 pending/active并应用原版重试延迟 | `START_REJECTED` 或 `BROKEN` 结束 lease并同步 | 否 |
+| 转镜头、目标不再首先命中、超距 | STOP/ABORT 当前 owned mining；按住时等待下一合法 attempt | `TARGET_LOST / OUT_OF_RANGE`，取消 destroying/delayed | 否 |
+| 换槽、换工具或组件 | 旧 result 不得重新激活；立即结束 owned mining | `TOOL_CHANGED`，permit/lease 失效 | 否 |
+| 正常挖掉一块 | 等待 `MINING_END(BROKEN)` 和 destroy delay | 只结束这一块的 lease | 下一块新 token |
+| authority epoch、传送/纠正、换维、重生、采样断点 | 先停止本地预测，再清 FIFO、queued/in-flight、pending/active、cooldown、result 与 marker | 先以 `AUTHORITY_BOUNDARY` 结束 lease，再清 runtime并旋转 tuple | 否；新 epoch 从 0 |
+| JOIN、断线、fallback | 重置共享 FIFO 和所有连接态 | 断线清 session runtime | 否 |
+| raw 包/身份异常或运行时异常 | fail closed，不补发中心动作 | 拒绝挖掘包时 ACK + 方块同步；内部错误结束 lease | 否 |
+
+#### 当前证据边界
+
+- 阶段 8 `clean build`：成功。
+- 阶段 8 自动测试：57 个套件、269 项，0 failures/errors/skipped。
+- 阶段 8 最终构建 JAR：`434,355` 字节，SHA-256 `139CC2C2DA24E31CDBF849B8EB71EB0872AC734194E3AD1714A6A7DDDBD27EED`。
+- 安装前已确认游戏与启动器无进程；阶段 7A 基线（`353,188` 字节，SHA-256 `3B15971F7B5832B1B27ABA8B74395B43ABCA1195A354D3C04AB4051FD88DF9B3`）归档到 `../旧版/2026-08-09--阶段7A右键实机验收版-3B15971F/mygo-0.1.0.jar`。
+- 阶段 8 已安装到 `<MYGO_TEST_INSTANCE>/mods/mygo-0.1.0.jar`；安装文件 `434,355` 字节，SHA-256 与最终构建产物一致。
+- 阶段 8 集成服务器实机现为**部分验收**：阶段 7A 右键回归、当前块一次锁定及未挖完换目标正常；普通生存成功破坏后的下一块停顿明确未通过，并由当前已安装的 8E 候选处理。实体单次伤害、完整清理矩阵和 8E 块间连续感仍待用户实机。
+- 专服、客户端-only 真连接、客户端实体 attack callback 和模组回调兼容仍是独立门槛，不能由单人静态候选代替。
+
+### 26.2 实机校准
+
+- 2026-08-06 由用户按首轮校准步骤独立测量两次。
+- 两次 HUD 锁存结果均为：
+  - 稳定冲刺水平速度 `ground-h=0.28062 block/tick`；
+  - 普通跳跃上升竖直速度 `rising-v=0.42000 block/tick`。
+- 因两次结果在 HUD 显示的五位小数精度内完全一致，现冻结为 26.2 首版默认参考值。
+- 水平参考值相对原候选值 `0.28060` 仅增加 `0.00002 block/tick`；跳跃参考值不变。
+
+### 2026-08-06 首轮视觉验收
+
+用户已确认通过：
+
+- 静止时四臂正常收回；
+- 普通走路正常展开，停下后正常收回；
+- 腾空后明显展开，落地后存在非瞬时恢复；
+- Shift 走到方块边缘且未掉落时不会误加空中罚。
+
+仍待验证：梯子、鞘翅、击退、船、矿车与其他载具支撑分类。
+
+本轮还确认了三个设计结论：
+
+1. 首轮验收时安装的旧版 JAR 中，潜行移动与静止显示相同；这只是历史观察结果。
+   - 用户明确希望潜行移动也有较小但真实的扩散，稳定静止并完成恢复后才归零。
+   - 后续安装候选版采用稳定潜行 `movementScale` 上限 `0.15`。
+   - 用户已实机反馈测试正常，首轮潜行手感验收通过。
+2. 从走路切到疾跑时，准心会短暂再展开，随后稳定疾跑看起来与走路接近。
+   - 速度数学并未失效：按原版速度比例计算，走路 `movementScale≈0.91588`，疾跑为 `1.0`。
+   - 当前渲染直接使用动态相机投影；测试实例为基础 FOV 70、视场角效果 100%。
+   - 疾跑 FOV 缓动会降低单位方向 slope 对应的屏幕像素，足以抵消约 `8.4%` 的底层扩散差异。
+   - 用户决定保留当前动态投影，不补偿或修改疾跑 FOV；稳定走路与疾跑像素间距接近不再作为待修显示问题。
+3. 旧版自然松键与反向输入都会较快收回，反向输入肉眼可见更快，但自然停车仍偏快。
+   - 后续安装候选版增加受真实速度硬下限约束的精度恢复状态：自然松键 `0.20s`、有效反向制动 `0.08s`。
+   - 反向键只允许选择较快恢复速度；如果真实速度仍高，不能直接精准。
+   - 急停提示音仍需用自然减速影子排除自然停车，不能仅凭采用了较快恢复状态就播放。
+   - 用户曾整体反馈该候选测试正常；随后细分观察确认跳跃落地尾巴正常，但普通 W/A/S/D 自然停车仍被精准阈值提前硬切。该旧实现不能再算完整通过；新独立 scale 的自然路径后来已通过，当前只等待跨阈值 snap 与低速补按门控复验。
+
+## 当前验证结果
+
+- 2026-08-11 阶段 8E 无感流水线 `clean build` 成功；`compileJava / compileClientJava` 均通过，全量为 61 个套件、309/309 通过，`0 failures / 0 errors / 0 skipped`。
+- 阶段 8E 最终玩法 JAR 为 `482,718` 字节，SHA-256 `2AB26F4FD8DD4B7F2784EBE766902E1A534051D6A3B4F847505176ED3FB40915`；common 源客户端引用为 0，client Mixin 仍显式限定 `environment: client`，成品无嵌套 JAR。
+- 安装前核对 `GameOrLauncherLikeCount=0`，唯一相关 Java 进程为无窗口 Gradle daemon。历史阶段 8 安装版（`434,355` 字节，SHA-256 `139CC2C2DA24E31CDBF849B8EB71EB0872AC734194E3AD1714A6A7DDDBD27EED`）已归档到 `../旧版/2026-08-11--阶段8部分实机验收但块间停顿版-139CC2C2/`。
+- 阶段 8E 已安装到 `<MYGO_TEST_INSTANCE>/mods/mygo-0.1.0.jar`；安装文件 `482,718` 字节，SHA-256 与构建产物一致，mods 中活动 MyGO JAR 为 1 个。以上仍不等于完整实机验收通过。
+- 阶段 8 `clean build` 成功；其中 `compileJava / compileClientJava` 均通过。
+- 阶段 8 自动测试为 57 个套件、269/269 通过，0 failures、0 errors、0 skipped。
+- 阶段 8 最终构建 JAR 为 `434,355` 字节，SHA-256 `139CC2C2DA24E31CDBF849B8EB71EB0872AC734194E3AD1714A6A7DDDBD27EED`。
+- 安装前确认游戏/启动器无进程；阶段 7A 归档到 `../旧版/2026-08-09--阶段7A右键实机验收版-3B15971F/`，新 JAR 已安装到测试实例且安装哈希与构建产物一致。Codex 没有启动游戏。
+- 下面的 `49 个套件 / 233 项 / 3B1597...` 是最后一份已构建、安装并由用户实机确认的**阶段 7A 基线**，不能冒充阶段 8 新产物。
+- 阶段 7A 的 `compileJava` 与 `compileClientJava`：通过。
+- 2026-08-08 阶段 7A `gradlew clean build`：49 个测试套件、233/233 通过，0 failed、0 errors、0 skipped。
+- 阶段 7A 覆盖在阶段 6A 既有视角数学、协议、射线、方块表面、authority、action reserve/replay/结算和日志之上，新增客户端 movement fence、同 tick `elapsed=0` 动作精炼、下一 tick `0.05s` 预演、快速转向防假急停、detector copy 独立和 `ATTACK_RANGE` 共享 policy。
+- common `src/main/java` 客户端类引用静态检查：0 项；成品的 client Mixin 仍在 `fabric.mod.json` 中显式标为 `environment: client`，JAR 中未发现嵌套依赖。
+- 阶段 7A 急停动作时刻同步修复基线 JAR 大小 `353,188` 字节，构建与安装文件 SHA-256 均为
+  `3B15971F7B5832B1B27ABA8B74395B43ABCA1195A354D3C04AB4051FD88DF9B3`。
+- 已确认 `game_like_java_count=0`、`windowed_java_count=0` 后，将候选安装到
+  `<MYGO_TEST_INSTANCE>/mods/mygo-0.1.0.jar`；Codex 没有启动游戏。
+- 被替换的阶段 7A 首轮候选已归档到
+  `../旧版/2026-08-08--阶段7A首轮实机通过但急停动作慢一拍-4B482E8B/`，大小 `347,685` 字节，SHA-256 为
+  `4B482E8B74036F89FCA5B79B769A3544DCDAF05A67B55A67C7AC412C353CADC6`。
+- 被替换的“阶段 6A F3 显示对账版”已归档到
+  `../旧版/2026-08-08--阶段6A-F3显示对账版-B6998277/`，大小 `266,911` 字节，SHA-256 为
+  `B699827790A3194B5B098344227EBC7AAF43CBD5359DB06B0DB50B107ED597D7`。
+- 被替换的“急停 snap 与 authority 边界待验收版”已归档到
+  `../旧版/2026-08-08--急停snap与authority边界待验收版-68968FE9/`，大小 `206,296` 字节，SHA-256 为
+  `68968FE997F9EC880CE2960429E8A3EFE2BAE37883269D5C4428712607DFE215`。
+- 被替换的“自然尾巴与首批 F3 实机验收版”已归档到
+  `../旧版/2026-08-07--自然尾巴与首批F3实机验收版-FCF237F7/`，SHA-256 为
+  `FCF237F7847A2B4DB9B2DC3B89B91AF04E1291F9355D7956B9C8BE5DB00D4342`。
+- 被替换且已通过菜单/三种本地模式验收的候选已归档到
+  `../旧版/2026-08-07--配置菜单与三模式实机验收版-72D068CF/`，SHA-256 为
+  `72D068CF60A7BACE5D221758CC756A990F30C571ED9F3169388493615E789371`。
+- 被替换的阶段 4 无菜单候选已归档到
+  `../旧版/2026-08-07--阶段4无菜单候选-26860EC4/`，SHA-256 为
+  `26860EC4088BF2DF55F689EF1F8BBE1E6F46E5AA9A56AF4657F25DD3BF983027`。
+- 成品门禁确认仍包含 MyGO 的 Mod Menu entrypoint；`fabric.mod.json` 只有 `suggests.modmenu >=20.0.1`，没有 `depends.modmenu`。
+- 用户已确认正常的上一版 `15° / DYNAMIC 0.40` JAR 已归档到
+  `../旧版/2026-08-06--15度动态框0.40实机验收版-0DE4F091/`。
+- 此前校准值更新版的安装文件 SHA-256 为
+  `9BC99B907FD52D54536334AF8D4BCD93C839BEC218F9E7DDD93D1ED4CF6E6AA5`；
+  现已备份到 `../旧版/2026-08-06--校准值冻结版-9BC99B90/`。
+- Minecraft 实机：用户已完成两次参考速度校准、基础视觉、潜行、自然停车/落地恢复、反向 snap、`15° / DYNAMIC 0.40` 框线、配置菜单、本地 `FULL / VISUAL_ONLY / DISABLED` 以及阶段 7A 普通右键验收；阶段 8 左键/挖掘、服务器特殊支撑、客户端-only 真连接和专服仍待验收。
+- `DYNAMIC / 0.65` 首轮候选曾执行 `gradlew clean build`：7 个测试套件、40/40 通过；SHA-256 为 `D62A002A17AFA36A59096C16892E8205A3ABF55F9C9C5BD41FF20B6B7B1671D9`。用户实机确认其他框线行为正常，但最小框仍过大、未来可点击区域仍过宽松。
+- 默认动态最小边长已收紧到 `0.40`，有效面积由 `42.25%` 降为 `16%`；新候选再次通过 7 个测试套件、40/40 测试，JAR 大小 `52,607` 字节，SHA-256 为 `0DE4F0910E0CBD6B7842D28F8E3F8BAE509B682233A8DB3AB906AFCA9F123AEA`。
+- 已再次确认没有 Minecraft/Fabric 游戏进程，随后安装 `0.40` 候选到 `mygo测试`；安装后 SHA-256 与构建产物一致。用户随后确认框大小正常，`15° / DYNAMIC 0.40` 现冻结为首版视觉默认值。
+- `0.65` 首轮框线候选已备份到 `../旧版/2026-08-06--动态框0.65首轮验收版-D62A002A/`。
+- 上一版已验收手感候选已备份到 `../旧版/2026-08-06--潜行恢复手感验收版-331682BC/`，SHA-256 仍为 `331682BCC21DD619E5EFEDEF27F122AE6199F34A510B1D0EF438766754241358`。
+
+## Windows 中文路径说明
+
+当前工程路径包含中文。Gradle 9.5.1 在 Windows 上生成 Test Worker
+`@argfile` 时存在编码不一致问题，可能把测试类路径解析成乱码并误报
+`ClassNotFoundException`。
+
+工程已在 `gradle.properties` 中使用：
+
+```properties
+org.gradle.jvmargs=-Xmx2G -Dfile.encoding=COMPAT
+```
+
+Java 源码编码仍由 `build.gradle` 独立固定为 UTF-8。待 Gradle 修复版本稳定且
+Fabric Loom 确认兼容后，再移除该兼容参数。长期最稳妥的工作路径仍是纯 ASCII
+路径。
+
+## 当前停点
+
+- 阶段 2 配置数据层和动作入口研究已完成；阶段 3 协议纯内核已完成。
+- 阶段 4 的本地菜单保存/回滚与 `FULL / VISUAL_ONLY / DISABLED` 已通过实机验收；客户端-only 真连接、远程只读页和专服拒绝仍待对应环境。
+- 阶段 5 的服务器权威精度链与 authority 生命周期已经过代码、自动测试和实机验收。
+- 阶段 6A 的普通隐藏射线和 F3 双端只读 probe 已完成代码、自动测试、结构化日志与实机验收。
+- 阶段 7A 已完成空手/精确 `BlockItem` 普通右键的权威隐藏射线、主副手 fallback、有效区拒绝和白点/红叉；用户已确认急停同一瞬间放置及右键回归正常。复杂右键仍整次 `BYPASS`。
+- 阶段 8A～8D 历史基线已接管普通实体攻击与连续挖掘，`PRIMARY_ATTACK + MINING` 已原子开放并安装；用户已确认右键、当前块锁定和未挖完换目标正常，但成功破坏后的下一块停顿未通过。
+- 阶段 8E 已构建并安装：既有 bundle 新增 `MINING_PIPELINE`，协议 minor 为 `1`；普通生存成功后有意取消 vanilla 5 tick 并至多预测下一块，旧 Stage 8 `FULL` 若缺少该 capability 必须拒绝协商。当前只剩用户实机连续感、清理与回归验收。
+- 两个基础参考值已完成实测并冻结；潜行、自然 `0.20s` 慢尾巴、跳跃落地尾巴、最终归零、可见反向跨 `P=0.34` 瞬时 snap、低速补按不清自然尾巴及阶段 7A 右键同 tick 已经过观察。
+- 首轮视觉测试已确认保留疾跑动态 FOV 投影，不做补偿。
+- `15° / DYNAMIC 0.40` 已完成视觉冻结；本轮只为框线增加 `FULL + TARGET_REGION_PREVIEW` 模式门控，不改其已验收尺寸。
+- 客户端外观子集可从菜单即时预览并保存；玩法菜单只暂存下一次完整启动值，当前 live revision 不变。
+- 白点/红叉实际标记与开关/时长菜单已实现候选；颜色字段已持久化但尚未接入颜色编辑器。
+- 基础参考值完成不等于默认手感、急停判定或实际动作随机已经定稿。
+
+## 仍需实机验收
+
+1. 阶段 8 普通实体攻击：服务器隐藏目标只受击一次；MISS/框外不偷打中心实体，也不出现双挥手或错误攻击冷却。
+2. 阶段 8E 连续挖掘：普通生存按住左键连续至少 8 个相同方块，成功块后不应再出现稳定约 5 tick 的固定空拍；每块仍只抽一次，当前块移动中不重抽，下一块按当时速度重抽。
+3. 阶段 8 清理矩阵：提前松手、换目标、换槽/工具、转镜头、超距、方块消失、`/tp`、重生和断线/重进后均不遗留旧 lease。
+4. 简短回归阶段 7A 普通右键：普通方块只放一个、标记和框内/框外正常、急停同一瞬间不慢一拍。
+5. `PIERCING_WEAPON / STAB` 与 `ATTACK_RANGE` 特殊物品（若测试环境有）保持原版并且不进入普通主动作标记；客户端实体 attack callback 与至少一个模组物品另行验收。
+6. F3 服务端快照对账 Shift 卡边、梯子、鞘翅、击退、流体、船、矿车与其他载具；阶段 4 客户端-only 真连接、远程只读页与专服拒绝路径。
+7. 自然停车与反向键急停的速度轨迹，供未来急停成功提示音判定使用。
+
+## 尚未开始
+
+- 不依赖 Mod Menu 的独立入口、完整高级配置菜单和连接中玩法热重载。
+- CS 准心完整样式编辑器。
+- 急停自然停车影子模拟和成功提示音。
+- 一般一次性右键物品、投射物、蓄力释放与持续使用动作接管。
+- 阶段 7A 的专服、复杂物品 BYPASS 与模组 callback 实机兼容性验收。
+- Fabric 之外的 NeoForge / Forge 移植。
+
+## 下一验收点
+
+阶段 8E 新候选已经安装。用户只需按 `TESTING_GUIDE.md` 肉眼观察普通生存 8 块连续挖掘、移动挖掘、未完成换目标、创造限速、松手/换工具/转空气清理、实体左击与阶段 7A 右键回归。无需读 F3、记 actionId 或抄日志；正常关闭游戏并反馈肉眼异常后，Codex 再读取 `MYGO_PRIMARY / MYGO_ACTION / BOUNDARY` 完成对账。

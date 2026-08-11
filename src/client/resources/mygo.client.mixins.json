@@ -1,0 +1,13 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "dev.reasonix.mygo.client.mixin",
+	"client": [
+		"MinecraftActionProbeMixin",
+		"MultiPlayerGameModeAccessor",
+		"MultiPlayerGameModeInvoker"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

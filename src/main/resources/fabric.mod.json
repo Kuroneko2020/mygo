@@ -1,31 +1,29 @@
 {
 	"schemaVersion": 1,
-	"id": "modid",
+	"id": "mygo",
 	"version": "${version}",
-	"name": "Example Mod",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"name": "MyGO",
+	"description": "CS-style movement accuracy rules for Minecraft interactions, without moving the player's camera.",
 	"authors": [
-		"Me!"
+		"Reasonix"
 	],
-	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
-	},
-	"license": "CC0-1.0",
-	"icon": "assets/modid/icon.png",
+	"license": "All-Rights-Reserved",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"com.example.ExampleMod"
+			"dev.reasonix.mygo.MyGo"
 		],
 		"client": [
-			"com.example.client.ExampleModClient"
+			"dev.reasonix.mygo.client.MyGoClient"
+		],
+		"modmenu": [
+			"dev.reasonix.mygo.client.MyGoModMenuApi"
 		]
 	},
 	"mixins": [
-		"modid.mixins.json",
+		"mygo.mixins.json",
 		{
-			"config": "modid.client.mixins.json",
+			"config": "mygo.client.mixins.json",
 			"environment": "client"
 		}
 	],
@@ -34,5 +32,8 @@
 		"minecraft": "~26.2",
 		"java": ">=25",
 		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": ">=20.0.1"
 	}
 }

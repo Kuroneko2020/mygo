@@ -90,6 +90,7 @@ class ClientCounterStopSoundControllerTest {
 				defaults.formatVersion(),
 				appearanceEnabled,
 				defaults.csCrosshairEnabled(),
+				defaults.csCrosshair(),
 				defaults.vanillaCrosshairDynamicSpreadEnabled(),
 				defaults.centerDotEnabled(),
 				defaults.blockTargetFrameEnabled(),

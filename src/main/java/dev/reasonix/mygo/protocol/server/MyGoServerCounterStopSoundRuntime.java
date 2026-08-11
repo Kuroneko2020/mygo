@@ -86,22 +86,13 @@ public final class MyGoServerCounterStopSoundRuntime {
 			runtime = new RuntimeSession();
 			context.set(SESSION_KEY, runtime);
 		}
-		try {
-			CounterStopSoundSample sample = captureSample(
-					player,
-					movement,
-					accuracy.counterStopSoundPhysicsReady()
-			);
-			runtime.observe(
-					sample,
-					accuracy.gameplayConfig().accuracy(),
-					accuracy.configRevision(),
-					accuracy.authorityEpoch()
-			).ifPresent(event -> ServerPlayNetworking.send(player, event));
-		} catch (RuntimeException failure) {
-			runtime.recoverFromObservationFailure();
-			logFailure(player, failure);
-		}
+		observeSafely(
+				runtime,
+				new ServerPlayerPhysicsView(player),
+				accuracy,
+				movement,
+				event -> ServerPlayNetworking.send(player, event)
+		).ifPresent(failure -> logFailure(player, failure));
 	}
 
 	public static void invalidateForAuthorityBoundary(
@@ -135,45 +126,65 @@ public final class MyGoServerCounterStopSoundRuntime {
 				&& connection.supports(ActionCapability.COUNTER_STOP_SOUND);
 	}
 
-	private static CounterStopSoundSample captureSample(
-			ServerPlayer player,
+	static CounterStopSoundSample captureSample(
+			PlayerPhysicsView physics,
 			AuthoritativeMovementSample movement,
 			boolean accuracyPhysicsReady
 	) {
-		boolean horizontalCollision = player.horizontalCollision
-				|| EntitySupportClassifier.hasHorizontalAxisCollision(
-						player,
+		Objects.requireNonNull(physics, "physics");
+		Objects.requireNonNull(movement, "movement");
+		boolean horizontalCollision = physics.horizontalCollision()
+				|| physics.horizontalAxisCollision(
 						movement.processedInputX(),
 						movement.processedInputZ()
 				);
 		boolean externalImpulse = externalImpulseObserved(
-				player.hurtMarked,
-				player.hurtTime,
-				player.isInPostImpulseGraceTime()
+				physics.hurtMarked(),
+				physics.hurtTime(),
+				physics.postImpulseGraceTime()
 		);
-		double blockFriction = player.level().getBlockState(
-				player.getBlockPosBelowThatAffectsMyMovement()
-		).getBlock().getFriction();
-		double frictionModifier = player.getAttributeValue(
-				Attributes.FRICTION_MODIFIER
-		);
-		double airDragModifier = player.getAttributeValue(
-				Attributes.AIR_DRAG_MODIFIER
-		);
-		boolean additionalEligibility = !player.onClimbable()
-				&& !player.isFallFlying()
-				&& !player.isSwimming();
 		return toSoundSampleWithMultiplier(
 				movement,
 				horizontalCollision,
 				externalImpulse,
 				groundFrictionMultiplier(
-						blockFriction,
-						frictionModifier,
-						airDragModifier
+						physics.blockFriction(),
+						physics.frictionModifier(),
+						physics.airDragModifier()
 				),
-				additionalEligibility && accuracyPhysicsReady
+				physics.additionalEligibility() && accuracyPhysicsReady
 		);
+	}
+
+	static Optional<RuntimeException> observeSafely(
+			RuntimeSession runtime,
+			PlayerPhysicsView physics,
+			ServerAccuracySession accuracy,
+			AuthoritativeMovementSample movement,
+			EventSender sender
+	) {
+		Objects.requireNonNull(runtime, "runtime");
+		Objects.requireNonNull(physics, "physics");
+		Objects.requireNonNull(accuracy, "accuracy");
+		Objects.requireNonNull(movement, "movement");
+		Objects.requireNonNull(sender, "sender");
+		try {
+			CounterStopSoundSample sample = captureSample(
+					physics,
+					movement,
+					accuracy.counterStopSoundPhysicsReady()
+			);
+			runtime.observe(
+					sample,
+					accuracy.gameplayConfig().accuracy(),
+					accuracy.configRevision(),
+					accuracy.authorityEpoch()
+			).ifPresent(sender::send);
+			return Optional.empty();
+		} catch (RuntimeException failure) {
+			runtime.recoverFromObservationFailure();
+			return Optional.of(failure);
+		}
 	}
 
 	static CounterStopSoundSample toSoundSample(
@@ -275,6 +286,91 @@ public final class MyGoServerCounterStopSoundRuntime {
 
 	private static float computeModifiedFriction(float friction, float modifier) {
 		return Mth.clamp(1.0F - (1.0F - friction) * modifier, 0.0F, 1.0F);
+	}
+
+	interface PlayerPhysicsView {
+		boolean horizontalCollision();
+
+		boolean horizontalAxisCollision(double inputX, double inputZ);
+
+		boolean hurtMarked();
+
+		int hurtTime();
+
+		boolean postImpulseGraceTime();
+
+		double blockFriction();
+
+		double frictionModifier();
+
+		double airDragModifier();
+
+		boolean additionalEligibility();
+	}
+
+	@FunctionalInterface
+	interface EventSender {
+		void send(CounterStopSuccessS2C event);
+	}
+
+	private record ServerPlayerPhysicsView(ServerPlayer player)
+			implements PlayerPhysicsView {
+		private ServerPlayerPhysicsView {
+			Objects.requireNonNull(player, "player");
+		}
+
+		@Override
+		public boolean horizontalCollision() {
+			return player.horizontalCollision;
+		}
+
+		@Override
+		public boolean horizontalAxisCollision(double inputX, double inputZ) {
+			return EntitySupportClassifier.hasHorizontalAxisCollision(
+					player,
+					inputX,
+					inputZ
+			);
+		}
+
+		@Override
+		public boolean hurtMarked() {
+			return player.hurtMarked;
+		}
+
+		@Override
+		public int hurtTime() {
+			return player.hurtTime;
+		}
+
+		@Override
+		public boolean postImpulseGraceTime() {
+			return player.isInPostImpulseGraceTime();
+		}
+
+		@Override
+		public double blockFriction() {
+			return player.level().getBlockState(
+					player.getBlockPosBelowThatAffectsMyMovement()
+			).getBlock().getFriction();
+		}
+
+		@Override
+		public double frictionModifier() {
+			return player.getAttributeValue(Attributes.FRICTION_MODIFIER);
+		}
+
+		@Override
+		public double airDragModifier() {
+			return player.getAttributeValue(Attributes.AIR_DRAG_MODIFIER);
+		}
+
+		@Override
+		public boolean additionalEligibility() {
+			return !player.onClimbable()
+					&& !player.isFallFlying()
+					&& !player.isSwimming();
+		}
 	}
 
 	private static PacketContext packetContext(ServerGamePacketListenerImpl listener) {

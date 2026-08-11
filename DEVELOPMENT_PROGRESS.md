@@ -50,7 +50,9 @@
 - 独立代码复审没有 Critical；两个 Important均已用实际失败回归关闭。API暴露面的 Minor同时收窄：旋转类改为 package-private，context只保留后续跨包接入所需的公开 `open / rotateProjectileDirection / Scope`。
 - 最终 `clean build --no-daemon`成功：63套件、326/326项通过，`0 failures / 0 errors / 0 skipped`。common Java源中的客户端类引用为0，四个 Stage 9A源码/测试文件中的 Minecraft/Fabric引用为0，成品无嵌套JAR。
 - 本批构建出的非 sources JAR为 `489,860`字节，SHA-256 `02BFAF791D2C2719F2B5E8AF2D382D748A1970ED889BA903E020F49C911CB8F8`。它只比已安装的 Stage 8E JAR多出尚未接线的纯核心，不替换测试实例，也没有游戏内验收意义。
-- Stage 9A源码提交与公开 GitHub Actions证据将在推送完成后补记；当前自动验证不依赖或替代玩家验收。
+- Stage 9A源码与仓库内过程文档提交为 `98aeb1a5964b3f58bb5cbd177db5e6a54f8ff7a7`（`feat: add scoped hidden-aim action context`），已快进并推送到公开仓库 `main`。
+- 该提交的 GitHub Actions `build` 已成功完成：公开 checkout、wrapper validation、Java 25 Linux Gradle build和构建产物上传均通过；运行记录为 <https://github.com/Kuroneko2020/mygo/actions/runs/31485694782>。
+- 公开提交只包含9个本批仓库文件，没有玩法JAR、本地日志、测试实例或兄弟路径设计文档。公开CI、自动测试、当前Stage 8E安装版和玩家验收仍是彼此独立的证据。
 
 ### 下一门槛
 

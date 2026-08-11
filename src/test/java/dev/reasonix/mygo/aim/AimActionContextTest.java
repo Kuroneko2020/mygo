@@ -78,6 +78,77 @@ class AimActionContextTest {
 	}
 
 	@Test
+	void scopeCountsOnlyMatchingProjectileRotationCalls() {
+		Object owner = new Object();
+		Object wrongOwner = new Object();
+		Direction3 originalDirection = new Direction3(0.3, 0.0, 2.0);
+
+		try (AimActionContext.Scope scope = AimActionContext.open(
+				owner,
+				offset(8L, 0.2, 0.1),
+				AimViewBasis.fromMinecraftYawPitch(0.0, 0.0)
+		)) {
+			assertEquals(0, scope.projectileRotationCount());
+			AimActionContext.rotateProjectileDirection(null, originalDirection);
+			AimActionContext.rotateProjectileDirection(wrongOwner, originalDirection);
+			assertEquals(0, scope.projectileRotationCount());
+
+			AimActionContext.rotateProjectileDirection(owner, originalDirection);
+			AimActionContext.rotateProjectileDirection(owner, originalDirection);
+			assertEquals(2, scope.projectileRotationCount());
+		}
+	}
+
+	@Test
+	void nestedScopesKeepIndependentProjectileRotationCounts() {
+		Object owner = new Object();
+		Direction3 originalDirection = new Direction3(0.3, 0.0, 2.0);
+		AimViewBasis view = AimViewBasis.fromMinecraftYawPitch(0.0, 0.0);
+
+		try (AimActionContext.Scope outer = AimActionContext.open(
+				owner,
+				offset(12L, 0.2, 0.1),
+				view
+		)) {
+			AimActionContext.rotateProjectileDirection(owner, originalDirection);
+			try (AimActionContext.Scope inner = AimActionContext.open(
+					owner,
+					offset(13L, -0.2, 0.1),
+					view
+			)) {
+				assertThrows(IllegalStateException.class, outer::projectileRotationCount);
+				AimActionContext.rotateProjectileDirection(owner, originalDirection);
+				AimActionContext.rotateProjectileDirection(owner, originalDirection);
+				assertEquals(2, inner.projectileRotationCount());
+			}
+			assertEquals(1, outer.projectileRotationCount());
+		}
+	}
+
+	@Test
+	void projectileRotationCountRequiresOpeningThreadAndCurrentUnclosedScope()
+			throws Exception {
+		Object owner = new Object();
+		AimActionContext.Scope scope = AimActionContext.open(
+				owner,
+				offset(14L, 0.2, 0.1),
+				AimViewBasis.fromMinecraftYawPitch(0.0, 0.0)
+		);
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			assertTrue(executor.submit(() -> {
+				assertThrows(
+						IllegalStateException.class,
+						scope::projectileRotationCount
+				);
+				return true;
+			}).get());
+		}
+		scope.close();
+		assertThrows(IllegalStateException.class, scope::projectileRotationCount);
+	}
+
+	@Test
 	void sameOwnerNestedScopeShadowsThenRestoresTheOuterAction() {
 		Object owner = new Object();
 		AimViewBasis view = AimViewBasis.fromMinecraftYawPitch(0.0, 0.0);

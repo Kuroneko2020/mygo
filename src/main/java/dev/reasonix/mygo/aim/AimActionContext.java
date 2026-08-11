@@ -15,6 +15,7 @@ public final class AimActionContext {
 	private final Object ownerIdentity;
 	private final ResolvedAimOffset resolvedOffset;
 	private final AimDirectionRotation rotation;
+	private int projectileRotationCount;
 
 	private AimActionContext(
 			Object ownerIdentity,
@@ -78,7 +79,7 @@ public final class AimActionContext {
 				"originalDirection"
 		);
 		return currentForOwner(candidateOwner)
-				.map(context -> context.rotateDirection(checkedDirection))
+				.map(context -> context.rotateAndCountProjectile(checkedDirection))
 				.orElse(checkedDirection);
 	}
 
@@ -98,7 +99,15 @@ public final class AimActionContext {
 		return rotation.apply(originalDirection);
 	}
 
+	private Direction3 rotateAndCountProjectile(Direction3 originalDirection) {
+		Direction3 rotated = rotateDirection(originalDirection);
+		projectileRotationCount++;
+		return rotated;
+	}
+
 	public interface Scope extends AutoCloseable {
+		int projectileRotationCount();
+
 		@Override
 		void close();
 	}
@@ -122,6 +131,12 @@ public final class AimActionContext {
 		private ScopeImpl(Frame frame) {
 			this.frame = frame;
 			this.openingThread = Thread.currentThread();
+		}
+
+		@Override
+		public synchronized int projectileRotationCount() {
+			ensureCurrent("read projectile rotation count");
+			return frame.context.projectileRotationCount;
 		}
 
 		@Override
@@ -153,6 +168,17 @@ public final class AimActionContext {
 				TOP.set(frame.previous);
 			}
 			closed = true;
+		}
+
+		private void ensureCurrent(String operation) {
+			if (Thread.currentThread() != openingThread) {
+				throw new IllegalStateException(
+						"AimActionContext scope must " + operation + " on its opening thread"
+				);
+			}
+			if (closed || frame.chain.invalidated || TOP.get() != frame) {
+				throw new IllegalStateException("AimActionContext scope is not current");
+			}
 		}
 	}
 }

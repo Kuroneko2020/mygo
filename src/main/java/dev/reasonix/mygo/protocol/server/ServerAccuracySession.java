@@ -292,6 +292,10 @@ public final class ServerAccuracySession {
 		return nextMoveSeq;
 	}
 
+	boolean counterStopSoundPhysicsReady() {
+		return canonicalStep != null && accuracyState.airStateSlope() == 0.0;
+	}
+
 	/**
 	 * Invalidates every snapshot before an explicit teleport, correction, or
 	 * respawn boundary. Repeated hooks are idempotent until a new baseline has

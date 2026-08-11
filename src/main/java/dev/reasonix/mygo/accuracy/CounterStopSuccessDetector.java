@@ -10,10 +10,13 @@ public final class CounterStopSuccessDetector {
 	private long previousServerTick;
 	private double previousVelocityX;
 	private double previousVelocityZ;
+	private double previousWorldInputX;
+	private double previousWorldInputZ;
+	private double previousGroundFrictionMultiplier;
 	private double ghostSpeed;
 	private boolean sampleAvailable;
+	private boolean previousAlignedSelfPropelled;
 	private boolean brakingContribution;
-	private boolean cooldownBelowReset;
 
 	public CounterStopSuccess update(
 			CounterStopSoundSample sample,
@@ -43,11 +46,8 @@ public final class CounterStopSuccessDetector {
 				yield CounterStopSuccess.NONE;
 			}
 			case COOLDOWN -> {
-				if (speed <= resetSpeed) {
-					cooldownBelowReset = true;
-				} else if (cooldownBelowReset && canArm(sample, speed, resetSpeed)) {
+				if (canArm(sample, speed, resetSpeed)) {
 					phase = Phase.ARMED;
-					cooldownBelowReset = false;
 				}
 				yield CounterStopSuccess.NONE;
 			}
@@ -63,10 +63,13 @@ public final class CounterStopSuccessDetector {
 		previousServerTick = 0L;
 		previousVelocityX = 0.0;
 		previousVelocityZ = 0.0;
+		previousWorldInputX = 0.0;
+		previousWorldInputZ = 0.0;
+		previousGroundFrictionMultiplier = 0.0;
 		ghostSpeed = 0.0;
 		sampleAvailable = false;
+		previousAlignedSelfPropelled = false;
 		brakingContribution = false;
-		cooldownBelowReset = false;
 	}
 
 	private CounterStopSuccess updateArmed(
@@ -82,7 +85,7 @@ public final class CounterStopSuccessDetector {
 		}
 
 		ghostSpeed = Math.hypot(previousVelocityX, previousVelocityZ)
-				* sample.groundFrictionMultiplier();
+				* previousGroundFrictionMultiplier;
 		brakingContribution = speed + PHYSICS_EPSILON < ghostSpeed;
 		if (ghostSpeed <= preciseSpeed) {
 			cancelCandidate();
@@ -107,7 +110,7 @@ public final class CounterStopSuccessDetector {
 			return CounterStopSuccess.NONE;
 		}
 
-		ghostSpeed *= sample.groundFrictionMultiplier();
+		ghostSpeed *= previousGroundFrictionMultiplier;
 		brakingContribution |= speed + PHYSICS_EPSILON < ghostSpeed;
 		if (ghostSpeed <= preciseSpeed) {
 			cancelCandidate();
@@ -132,16 +135,40 @@ public final class CounterStopSuccessDetector {
 		return inputDot < -INPUT_EPSILON;
 	}
 
-	private static boolean canArm(
+	private boolean canArm(
 			CounterStopSoundSample sample,
 			double speed,
 			double resetSpeed
 	) {
-		if (!sample.selfPropelled() || speed <= resetSpeed) {
+		if (!sampleAvailable
+				|| !previousAlignedSelfPropelled
+				|| !isAlignedSelfPropelled(sample)
+				|| speed <= resetSpeed) {
 			return false;
 		}
+		double previousSpeed = Math.hypot(previousVelocityX, previousVelocityZ);
+		if (previousSpeed > resetSpeed
+				|| speed <= previousSpeed + PHYSICS_EPSILON) {
+			return false;
+		}
+		double previousInputLength = Math.hypot(
+				previousWorldInputX,
+				previousWorldInputZ
+		);
 		double inputLength = Math.hypot(sample.worldInputX(), sample.worldInputZ());
-		if (inputLength <= INPUT_EPSILON) {
+		double continuityDot = (previousWorldInputX * sample.worldInputX()
+				+ previousWorldInputZ * sample.worldInputZ())
+				/ (previousInputLength * inputLength);
+		return continuityDot > INPUT_EPSILON;
+	}
+
+	private static boolean isAlignedSelfPropelled(CounterStopSoundSample sample) {
+		if (!sample.selfPropelled()) {
+			return false;
+		}
+		double speed = Math.hypot(sample.velocityX(), sample.velocityZ());
+		double inputLength = Math.hypot(sample.worldInputX(), sample.worldInputZ());
+		if (speed <= INPUT_EPSILON || inputLength <= INPUT_EPSILON) {
 			return false;
 		}
 		double inputDot = (sample.worldInputX() * sample.velocityX()
@@ -168,13 +195,17 @@ public final class CounterStopSuccessDetector {
 		phase = Phase.COOLDOWN;
 		ghostSpeed = 0.0;
 		brakingContribution = false;
-		cooldownBelowReset = false;
 	}
 
 	private void remember(CounterStopSoundSample sample) {
 		previousServerTick = sample.serverTick();
 		previousVelocityX = sample.velocityX();
 		previousVelocityZ = sample.velocityZ();
+		previousWorldInputX = sample.worldInputX();
+		previousWorldInputZ = sample.worldInputZ();
+		previousGroundFrictionMultiplier = sample.groundFrictionMultiplier();
+		previousAlignedSelfPropelled = valid(sample)
+				&& isAlignedSelfPropelled(sample);
 		sampleAvailable = true;
 	}
 

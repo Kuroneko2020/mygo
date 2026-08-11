@@ -18,11 +18,13 @@ class CounterStopSuccessDetectorTest {
 	@MethodSource("successfulCounterStops")
 	void recognizesWorldSpaceCounterStops(
 			String label,
+			CounterStopSoundSample propelledLow,
 			CounterStopSoundSample armed,
 			CounterStopSoundSample stopped
 	) {
 		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
 
+		assertEquals(CounterStopSuccess.NONE, detector.update(propelledLow, PROFILE));
 		assertEquals(CounterStopSuccess.NONE, detector.update(armed, PROFILE));
 		assertEquals(CounterStopSuccess.SUCCESS, detector.update(stopped, PROFILE));
 	}
@@ -31,26 +33,31 @@ class CounterStopSuccessDetectorTest {
 		return Stream.of(
 				Arguments.of(
 						"W to S",
+						sample(99, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 						sample(100, 0.80, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 						sample(101, 0.30, 0.0, -1.0, 0.0, true, true, false, false, GRASS_FRICTION)
 				),
 				Arguments.of(
 						"A to D",
+						sample(199, 0.0, 0.20, 0.0, 1.0, true, true, false, false, GRASS_FRICTION),
 						sample(200, 0.0, 0.80, 0.0, 1.0, true, true, false, false, GRASS_FRICTION),
 						sample(201, 0.0, 0.30, 0.0, -1.0, true, true, false, false, GRASS_FRICTION)
 				),
 				Arguments.of(
 						"diagonal reversal",
+						sample(299, 0.14, 0.14, 1.0, 1.0, true, true, false, false, GRASS_FRICTION),
 						sample(300, 0.60, 0.60, 1.0, 1.0, true, true, false, false, GRASS_FRICTION),
 						sample(301, 0.20, 0.20, -1.0, -1.0, true, true, false, false, GRASS_FRICTION)
 				),
 				Arguments.of(
 						"one-axis reversal reduces total speed",
+						sample(399, 0.20, 0.10, 1.0, 0.5, true, true, false, false, GRASS_FRICTION),
 						sample(400, 0.60, 0.30, 1.0, 0.5, true, true, false, false, GRASS_FRICTION),
 						sample(401, 0.20, 0.20, -1.0, 0.0, true, true, false, false, GRASS_FRICTION)
 				),
 				Arguments.of(
 						"turned player world input opposes inertia",
+						sample(499, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 						sample(500, 0.80, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 						sample(501, 0.30, 0.0, -0.75, 0.0, true, true, false, false, GRASS_FRICTION)
 				)
@@ -61,6 +68,10 @@ class CounterStopSuccessDetectorTest {
 	void naturalReleaseNeverCreatesASuccessCandidate() {
 		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
 
+		assertEquals(CounterStopSuccess.NONE, detector.update(
+				sample(9, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		));
 		assertEquals(CounterStopSuccess.NONE, detector.update(
 				sample(10, 0.80, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 				PROFILE
@@ -80,6 +91,10 @@ class CounterStopSuccessDetectorTest {
 		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
 
 		detector.update(
+				sample(19, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
+		detector.update(
 				sample(20, 0.60, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 				PROFILE
 		);
@@ -91,21 +106,68 @@ class CounterStopSuccessDetectorTest {
 	}
 
 	@Test
-	void suppliedSurfaceFrictionChangesTheOutcome() {
-		CounterStopSoundSample armed = sample(
-				30, 0.60, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION
-		);
+	void suppliedPreviousSurfaceFrictionChangesTheOutcome() {
 		CounterStopSuccessDetector grass = new CounterStopSuccessDetector();
-		grass.update(armed, PROFILE);
+		grass.update(
+				sample(29, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
+		grass.update(
+				sample(30, 0.60, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
 		assertEquals(CounterStopSuccess.NONE, grass.update(
 				sample(31, 0.30, 0.0, -1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 				PROFILE
 		));
 
 		CounterStopSuccessDetector ice = new CounterStopSuccessDetector();
-		ice.update(armed, PROFILE);
+		ice.update(
+				sample(29, 0.20, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
+		ice.update(
+				sample(30, 0.60, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
 		assertEquals(CounterStopSuccess.SUCCESS, ice.update(
-				sample(31, 0.30, 0.0, -1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				sample(31, 0.30, 0.0, -1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		));
+	}
+
+	@Test
+	void grassToIceUsesThePreviousGrassFrictionForTheCompletedTransition() {
+		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+		detector.update(
+				sample(31, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
+		detector.update(
+				sample(32, 0.60, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
+
+		assertEquals(CounterStopSuccess.NONE, detector.update(
+				sample(33, 0.30, 0.0, -1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		));
+	}
+
+	@Test
+	void iceToGrassUsesThePreviousIceFrictionForTheCompletedTransition() {
+		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+		detector.update(
+				sample(33, 0.20, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
+		detector.update(
+				sample(34, 0.60, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
+
+		assertEquals(CounterStopSuccess.SUCCESS, detector.update(
+				sample(35, 0.30, 0.0, -1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 				PROFILE
 		));
 	}
@@ -114,6 +176,10 @@ class CounterStopSuccessDetectorTest {
 	@MethodSource("nonReverseInputs")
 	void nonReverseInputCannotStartBraking(String label, double inputX, double inputZ) {
 		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+		detector.update(
+				sample(39, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
 		detector.update(
 				sample(40, 0.80, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 				PROFILE
@@ -156,6 +222,38 @@ class CounterStopSuccessDetectorTest {
 		));
 	}
 
+	@Test
+	void passiveHighSpeedWithOneAlignedInputTickCannotArm() {
+		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+
+		assertEquals(CounterStopSuccess.NONE, detector.update(
+				sample(62, 0.80, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		));
+		assertEquals(CounterStopSuccess.NONE, detector.update(
+				sample(63, 0.30, 0.0, -1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		));
+	}
+
+	@Test
+	void passiveLowSpeedFollowedByOneAlignedCrossingCannotArm() {
+		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+		detector.update(
+				sample(64, 0.20, 0.0, 0.0, 0.0, true, false, false, false, ICE_FRICTION),
+				PROFILE
+		);
+		detector.update(
+				sample(65, 0.50, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
+
+		assertEquals(CounterStopSuccess.NONE, detector.update(
+				sample(66, 0.30, 0.0, -1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		));
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("invalidCandidateSamples")
 	void invalidPhysicsSilentlyCancelsTheCandidate(
@@ -163,6 +261,10 @@ class CounterStopSuccessDetectorTest {
 			CounterStopSoundSample invalidSample
 	) {
 		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+		detector.update(
+				sample(69, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
 		detector.update(
 				sample(70, 0.80, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 				PROFILE
@@ -192,6 +294,10 @@ class CounterStopSuccessDetectorTest {
 	void tickBoundaryAndExplicitResetDropVelocityContinuity() {
 		CounterStopSuccessDetector boundary = new CounterStopSuccessDetector();
 		boundary.update(
+				sample(79, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
+		boundary.update(
 				sample(80, 0.80, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 				PROFILE
 		);
@@ -201,6 +307,10 @@ class CounterStopSuccessDetectorTest {
 		));
 
 		CounterStopSuccessDetector reset = new CounterStopSuccessDetector();
+		reset.update(
+				sample(89, 0.20, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
+				PROFILE
+		);
 		reset.update(
 				sample(90, 0.80, 0.0, 1.0, 0.0, true, true, false, false, GRASS_FRICTION),
 				PROFILE
@@ -215,6 +325,10 @@ class CounterStopSuccessDetectorTest {
 	@Test
 	void unexplainedSpeedIncreaseCancelsBraking() {
 		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+		detector.update(
+				sample(999, 0.20, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
 		detector.update(
 				sample(1000, 0.80, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
 				PROFILE
@@ -236,6 +350,10 @@ class CounterStopSuccessDetectorTest {
 	@Test
 	void externalImpulseRequiresAFreshBelowResetThenSelfPropelledCrossing() {
 		CounterStopSuccessDetector detector = new CounterStopSuccessDetector();
+		detector.update(
+				sample(1099, 0.20, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
+				PROFILE
+		);
 		detector.update(
 				sample(1100, 0.80, 0.0, 1.0, 0.0, true, true, false, false, ICE_FRICTION),
 				PROFILE

@@ -62,6 +62,46 @@ class ServerAccuracySessionTest {
 	}
 
 	@Test
+	void counterStopSoundWaitsForAuthoritativeLandingAirResidueToClear() {
+		ServerAccuracySession session = new ServerAccuracySession(fullConnection());
+		assertFalse(session.counterStopSoundPhysicsReady());
+		assertTrue(session.observe(sample(10L, 0.0, 0.0, 0.0, 0.0)).isEmpty());
+		assertFalse(session.counterStopSoundPhysicsReady());
+
+		AccuracySnapshot airborne = session.observe(sample(
+				11L,
+				"minecraft:overworld",
+				7,
+				7,
+				0.0,
+				64.2,
+				0.0,
+				0.0,
+				0.2,
+				0.0,
+				1.0,
+				0.0,
+				false,
+				true,
+				false,
+				SupportKind.AIRBORNE
+		)).orElseThrow();
+		assertTrue(airborne.computation().airStateSlope() > 0.0);
+		assertFalse(session.counterStopSoundPhysicsReady());
+
+		AccuracySnapshot landed = session.observe(
+				sample(12L, 0.0, 0.0, 0.0, 1.0)
+		).orElseThrow();
+		assertTrue(landed.computation().airStateSlope() > 0.0);
+		assertFalse(session.counterStopSoundPhysicsReady());
+
+		for (long tick = 13L; tick <= 100L; tick++) {
+			session.observe(sample(tick, 0.0, 0.0, 0.0, 1.0)).orElseThrow();
+		}
+		assertTrue(session.counterStopSoundPhysicsReady());
+	}
+
+	@Test
 	void canonicalObserveKeepsTheStrictOneSamplePerServerTickBoundary() {
 		ServerAccuracySession session = new ServerAccuracySession(fullConnection());
 		assertTrue(session.observe(sample(10L, 0.0, 0.0, 0.0, 1.0)).isEmpty());

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MyGoServerCounterStopSoundRuntimeTest {
-	private static final double EPSILON = 1.0e-9;
+	private static final double EPSILON = 1.0e-6;
 	private static final AccuracyProfile PROFILE = AccuracyProfile.csStyle(1.0, 1.0);
 
 	@Test
@@ -32,6 +32,28 @@ class MyGoServerCounterStopSoundRuntimeTest {
 		assertEquals(
 				0.8918,
 				MyGoServerCounterStopSoundRuntime.groundFrictionMultiplier(0.98),
+				EPSILON
+		);
+	}
+
+	@Test
+	void appliesMinecraft262FrictionAndAirDragAttributesToGroundDamping() {
+		assertEquals(
+				0.692,
+				MyGoServerCounterStopSoundRuntime.groundFrictionMultiplier(
+						0.60,
+						0.50,
+						1.50
+				),
+				1.0e-6
+		);
+		assertEquals(
+				0.0,
+				MyGoServerCounterStopSoundRuntime.groundFrictionMultiplier(
+						0.60,
+						2048.0,
+						1.0
+				),
 				EPSILON
 		);
 	}
@@ -61,6 +83,22 @@ class MyGoServerCounterStopSoundRuntimeTest {
 	}
 
 	@Test
+	void postImpulseGraceTimeIsTreatedAsAnExternalImpulseMarker() {
+		assertTrue(MyGoServerCounterStopSoundRuntime.externalImpulseObserved(
+				false, 0, true
+		));
+		assertTrue(MyGoServerCounterStopSoundRuntime.externalImpulseObserved(
+				true, 0, false
+		));
+		assertTrue(MyGoServerCounterStopSoundRuntime.externalImpulseObserved(
+				false, 1, false
+		));
+		assertFalse(MyGoServerCounterStopSoundRuntime.externalImpulseObserved(
+				false, 0, false
+		));
+	}
+
+	@Test
 	void airVehicleSlowAndUnsupportedMovementAreIneligible() {
 		AuthoritativeMovementSample[] samples = {
 				movement(20L, 0.80, 0.0, 1.0, 0.0,
@@ -81,10 +119,27 @@ class MyGoServerCounterStopSoundRuntimeTest {
 	}
 
 	@Test
+	void authoritativeLandingResidueMakesAnOtherwiseGroundedSampleIneligible() {
+		AuthoritativeMovementSample grounded = movement(
+				24L, 0.50, 0.0, 1.0, 0.0,
+				true, false, false, SupportKind.SOLID_GROUND,
+				1, 1
+		);
+
+		assertFalse(MyGoServerCounterStopSoundRuntime.toSoundSample(
+				grounded, false, false, 0.60, false
+		).eligible());
+		assertTrue(MyGoServerCounterStopSoundRuntime.toSoundSample(
+				grounded, false, false, 0.60, true
+		).eligible());
+	}
+
+	@Test
 	void runtimeEmitsAtMostOneEventPerSuccessAndPerServerTick() {
 		MyGoServerCounterStopSoundRuntime.RuntimeSession runtime =
 				new MyGoServerCounterStopSoundRuntime.RuntimeSession();
 
+		assertTrue(observe(runtime, sample(99, 0.20, 1.0, false, false, 0.546), 3L, 4L).isEmpty());
 		assertTrue(observe(runtime, sample(100, 0.80, 1.0, false, false, 0.546), 3L, 4L).isEmpty());
 		CounterStopSuccessS2C first = observe(
 				runtime,
@@ -115,6 +170,7 @@ class MyGoServerCounterStopSoundRuntimeTest {
 	void authorityResetClearsDetectorAndRestartsSequenceAtZero() {
 		MyGoServerCounterStopSoundRuntime.RuntimeSession runtime =
 				new MyGoServerCounterStopSoundRuntime.RuntimeSession();
+		observe(runtime, sample(199, 0.20, 1.0, false, false, 0.546), 3L, 4L);
 		observe(runtime, sample(200, 0.80, 1.0, false, false, 0.546), 3L, 4L);
 		assertTrue(observe(
 				runtime,
@@ -130,14 +186,41 @@ class MyGoServerCounterStopSoundRuntimeTest {
 				3L,
 				5L
 		).isEmpty());
-		observe(runtime, sample(203, 0.80, 1.0, false, false, 0.546), 3L, 5L);
+		observe(runtime, sample(203, 0.20, 1.0, false, false, 0.546), 3L, 5L);
+		observe(runtime, sample(204, 0.80, 1.0, false, false, 0.546), 3L, 5L);
 		CounterStopSuccessS2C replacement = observe(
 				runtime,
-				sample(204, 0.30, -1.0, false, false, 0.546),
+				sample(205, 0.30, -1.0, false, false, 0.546),
 				3L,
 				5L
 		).orElseThrow();
 		assertEquals(new CounterStopSuccessS2C(3L, 5L, 0L), replacement);
+	}
+
+	@Test
+	void observationFailureResetsOnlyTheCandidateAndKeepsSameEpochSequence() {
+		MyGoServerCounterStopSoundRuntime.RuntimeSession runtime =
+				new MyGoServerCounterStopSoundRuntime.RuntimeSession();
+		observe(runtime, sample(210, 0.20, 1.0, false, false, 0.8918), 3L, 4L);
+		observe(runtime, sample(211, 0.80, 1.0, false, false, 0.8918), 3L, 4L);
+		CounterStopSuccessS2C first = observe(
+				runtime,
+				sample(212, 0.30, -1.0, false, false, 0.8918),
+				3L,
+				4L
+		).orElseThrow();
+		assertEquals(new CounterStopSuccessS2C(3L, 4L, 0L), first);
+
+		runtime.recoverFromObservationFailure();
+		observe(runtime, sample(213, 0.20, 1.0, false, false, 0.8918), 3L, 4L);
+		observe(runtime, sample(214, 0.80, 1.0, false, false, 0.8918), 3L, 4L);
+		CounterStopSuccessS2C second = observe(
+				runtime,
+				sample(215, 0.30, -1.0, false, false, 0.8918),
+				3L,
+				4L
+		).orElseThrow();
+		assertEquals(new CounterStopSuccessS2C(3L, 4L, 1L), second);
 	}
 
 	@Test

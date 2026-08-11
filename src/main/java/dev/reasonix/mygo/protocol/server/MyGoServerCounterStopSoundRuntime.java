@@ -20,6 +20,8 @@ import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 import net.fabricmc.fabric.api.networking.v1.context.PacketContextProvider;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -85,7 +87,11 @@ public final class MyGoServerCounterStopSoundRuntime {
 			context.set(SESSION_KEY, runtime);
 		}
 		try {
-			CounterStopSoundSample sample = captureSample(player, movement);
+			CounterStopSoundSample sample = captureSample(
+					player,
+					movement,
+					accuracy.counterStopSoundPhysicsReady()
+			);
 			runtime.observe(
 					sample,
 					accuracy.gameplayConfig().accuracy(),
@@ -93,7 +99,7 @@ public final class MyGoServerCounterStopSoundRuntime {
 					accuracy.authorityEpoch()
 			).ifPresent(event -> ServerPlayNetworking.send(player, event));
 		} catch (RuntimeException failure) {
-			runtime.invalidateForAuthorityBoundary();
+			runtime.recoverFromObservationFailure();
 			logFailure(player, failure);
 		}
 	}
@@ -131,7 +137,8 @@ public final class MyGoServerCounterStopSoundRuntime {
 
 	private static CounterStopSoundSample captureSample(
 			ServerPlayer player,
-			AuthoritativeMovementSample movement
+			AuthoritativeMovementSample movement,
+			boolean accuracyPhysicsReady
 	) {
 		boolean horizontalCollision = player.horizontalCollision
 				|| EntitySupportClassifier.hasHorizontalAxisCollision(
@@ -139,19 +146,33 @@ public final class MyGoServerCounterStopSoundRuntime {
 						movement.processedInputX(),
 						movement.processedInputZ()
 				);
-		boolean externalImpulse = player.hurtMarked || player.hurtTime > 0;
+		boolean externalImpulse = externalImpulseObserved(
+				player.hurtMarked,
+				player.hurtTime,
+				player.isInPostImpulseGraceTime()
+		);
 		double blockFriction = player.level().getBlockState(
 				player.getBlockPosBelowThatAffectsMyMovement()
 		).getBlock().getFriction();
+		double frictionModifier = player.getAttributeValue(
+				Attributes.FRICTION_MODIFIER
+		);
+		double airDragModifier = player.getAttributeValue(
+				Attributes.AIR_DRAG_MODIFIER
+		);
 		boolean additionalEligibility = !player.onClimbable()
 				&& !player.isFallFlying()
 				&& !player.isSwimming();
-		return toSoundSample(
+		return toSoundSampleWithMultiplier(
 				movement,
 				horizontalCollision,
 				externalImpulse,
-				blockFriction,
-				additionalEligibility
+				groundFrictionMultiplier(
+						blockFriction,
+						frictionModifier,
+						airDragModifier
+				),
+				additionalEligibility && accuracyPhysicsReady
 		);
 	}
 
@@ -170,15 +191,31 @@ public final class MyGoServerCounterStopSoundRuntime {
 		);
 	}
 
-	private static CounterStopSoundSample toSoundSample(
+	static CounterStopSoundSample toSoundSample(
 			AuthoritativeMovementSample movement,
 			boolean horizontalCollision,
 			boolean externalImpulse,
 			double blockFriction,
-			boolean additionalEligibility
+			boolean physicsEligible
+	) {
+		return toSoundSampleWithMultiplier(
+				movement,
+				horizontalCollision,
+				externalImpulse,
+				groundFrictionMultiplier(blockFriction),
+				physicsEligible
+		);
+	}
+
+	private static CounterStopSoundSample toSoundSampleWithMultiplier(
+			AuthoritativeMovementSample movement,
+			boolean horizontalCollision,
+			boolean externalImpulse,
+			double groundFrictionMultiplier,
+			boolean physicsEligible
 	) {
 		Objects.requireNonNull(movement, "movement");
-		boolean eligible = additionalEligibility
+		boolean eligible = physicsEligible
 				&& movement.counterStopEligible()
 				&& !movement.airborne()
 				&& !movement.mounted()
@@ -199,12 +236,45 @@ public final class MyGoServerCounterStopSoundRuntime {
 				selfPropelled,
 				horizontalCollision,
 				externalImpulse,
-				groundFrictionMultiplier(blockFriction)
+				groundFrictionMultiplier
 		);
 	}
 
 	static double groundFrictionMultiplier(double blockFriction) {
-		return blockFriction * VANILLA_GROUND_DRAG;
+		return groundFrictionMultiplier(blockFriction, 1.0, 1.0);
+	}
+
+	static boolean externalImpulseObserved(
+			boolean hurtMarked,
+			int hurtTime,
+			boolean postImpulseGraceTime
+	) {
+		return hurtMarked || hurtTime > 0 || postImpulseGraceTime;
+	}
+
+	static double groundFrictionMultiplier(
+			double blockFriction,
+			double frictionModifier,
+			double airDragModifier
+	) {
+		if (!Double.isFinite(blockFriction)
+				|| !Double.isFinite(frictionModifier)
+				|| !Double.isFinite(airDragModifier)) {
+			return Double.NaN;
+		}
+		float surfaceFriction = computeModifiedFriction(
+				(float) blockFriction,
+				(float) frictionModifier
+		);
+		float groundDrag = computeModifiedFriction(
+				(float) VANILLA_GROUND_DRAG,
+				(float) airDragModifier
+		);
+		return surfaceFriction * groundDrag;
+	}
+
+	private static float computeModifiedFriction(float friction, float modifier) {
+		return Mth.clamp(1.0F - (1.0F - friction) * modifier, 0.0F, 1.0F);
 	}
 
 	private static PacketContext packetContext(ServerGamePacketListenerImpl listener) {
@@ -273,6 +343,10 @@ public final class MyGoServerCounterStopSoundRuntime {
 			authorityEpoch = 0L;
 			nextSuccessSequence = 0L;
 			lastServerTick = -1L;
+		}
+
+		synchronized void recoverFromObservationFailure() {
+			detector.reset();
 		}
 
 		private void resetForAuthority(

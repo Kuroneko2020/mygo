@@ -12,6 +12,52 @@
 - 游戏内手感、画面、输入和多人联机均由用户实机验收。
 - 未完成实机验收的功能不得标记为“游戏内验证通过”。
 
+## 2026-08-11：Stage 9A 隐藏瞄准动作上下文（纯核心）
+
+### 本批结果与边界
+
+- 继续开发采用最窄的纯核心批次：只增加投射物方向刚体旋转和严格 `AimActionContext`，没有注册 payload、capability、Mixin 或 runtime，没有修改协议 minor，也没有把任何投射物从 `BYPASS` 切为 `APPLY`。
+- 当前 Stage 8E 安装版未被替换；本批不启动 Minecraft、`runClient` 或 `runServer`，不产生新的玩家可见行为，因此没有新增实机结论。
+- Stage 8E 的证据层级保持不变：用户简测确认核心连续挖掘“完全可行”，但完整长序列、创造限速、清理/左右键回归和日志对账仍未完成。
+
+### 26.2 接入研究
+
+- 本地 26.2 命名源码/JAR确认，客户端 `MultiPlayerGameMode.releaseUsingItem(Player)` 顺序为同步主手槽、发送 raw `RELEASE_USE_ITEM`、本地 `player.releaseUsingItem()`；以后接管点必须位于唯一 `ClientPacketListener.send(Packet)` 前，不能在 HEAD跳过槽位同步。
+- 服务端 raw release位于 `ServerGamePacketListenerImpl.handlePlayerAction` 的 `RELEASE_USE_ITEM` 分支；防绕过点必须在 `PacketUtils.ensureRunningOnSameThread` 之后，且只对已协商的受支持释放策略生效。
+- 原版弓同步链最终进入 `Projectile.shoot(DDDFF)`，其内部只有一处 `getMovementToShoot(DDDFF)`；后续 hook只应整体旋转方向参数 0～2，保持 power与 uncertainty参数 3～4。
+- 原版多箭在同一次同步 release链中循环，每支箭自己的角度已进入基础方向。MyGO必须对这些向量应用同一个刚体旋转，不能把每支箭替换为同一隐藏向量。
+- 原版箭在 `shoot` 前已经设置 owner；后续 hook仍须同时满足当前 context与 `projectile.getOwner() == owner`。异步生成、直接设置速度或 shoot后才设置 owner的模组物品不自动宣称兼容。
+
+以上是只读接入证据，不代表相应 Mixin 或玩法已实现。完整 Stage 9A 设计与计划分别见：
+
+- `docs/superpowers/specs/2026-08-11-stage9a-aim-action-context-design.md`
+- `docs/superpowers/plans/2026-08-11-stage9a-aim-action-context.md`
+
+### 纯核心实现
+
+- 新增 `AimDirectionRotation`：端点归一化后使用最小刚体旋转，把权威 forward映射到隐藏方向；保持任意投射物向量的长度和两两点积，零投射物方向仍为零。
+- 零/非有限端点以及数值上反平行端点明确拒绝。反平行旋转轴不唯一，Stage 9A 不猜测一个轴。
+- 新增 `AimActionContext`：`ThreadLocal` 链只发布当前线程的栈顶 frame，owner使用对象身份比较；不同 owner内层不会穿透查找外层。
+- `open` 在完成所有验证和 rotation构造后才压栈；正常关闭恢复上一 frame，最后一 frame调用 `ThreadLocal.remove()`。
+- 原动作异常通过 try-with-resources恢复；同线程乱序 close会清整栈并抛错；重复 close抛错；跨线程 close既不修改调用线程 context，也不消费原 owner线程后续正常关闭的权利。
+- 没有匹配 context时，方向适配器原样返回输入 `Direction3`对象，供后续原版/BYPASS路径无副作用继续。
+
+### TDD 与验证记录
+
+- `AimDirectionRotationTest` 以“缺失类型”开始 RED，再逐项加入真实 forward映射、端点归一化、长度/夹角保持、零投射物与非法端点；独立复审另复现旧公式在距反平行 `1.5e-6 rad` 时的映射/保长误差，新增回归先失败后改用稳定 Rodrigues形式；最终 7项。
+- `AimActionContextTest` 逐项观察 owner、嵌套、异常恢复、无效 open、乱序关闭和跨线程隔离的 RED，再补最小实现；独立复审另复现“旧失效 inner scope可清掉后来 fresh scope”，新增 generation隔离回归先失败后修复；最终 10项。
+- Stage 9A 新增测试合计 17项；独立定向回归连同现有 `HiddenAimResolverTest / AimViewBasisTest` 为 4套件、27/27项通过，`0 failures / 0 errors / 0 skipped`；`compileJava / compileClientJava --rerun-tasks`成功。
+- 独立代码复审没有 Critical；两个 Important均已用实际失败回归关闭。API暴露面的 Minor同时收窄：旋转类改为 package-private，context只保留后续跨包接入所需的公开 `open / rotateProjectileDirection / Scope`。
+- 最终 `clean build --no-daemon`成功：63套件、326/326项通过，`0 failures / 0 errors / 0 skipped`。common Java源中的客户端类引用为0，四个 Stage 9A源码/测试文件中的 Minecraft/Fabric引用为0，成品无嵌套JAR。
+- 本批构建出的非 sources JAR为 `489,860`字节，SHA-256 `02BFAF791D2C2719F2B5E8AF2D382D748A1970ED889BA903E020F49C911CB8F8`。它只比已安装的 Stage 8E JAR多出尚未接线的纯核心，不替换测试实例，也没有游戏内验收意义。
+- Stage 9A源码提交与公开 GitHub Actions证据将在推送完成后补记；当前自动验证不依赖或替代玩家验收。
+
+### 下一门槛
+
+- Stage 9B 推荐只做原版弓释放竖切：协议 minor 2、`RELEASE_USE`原子门禁、exact release事务、raw release防双执行、服务端原版释放一次以及投射物基础方向 hook。
+- `PROJECTILE_USE`暂不开放；弩、三叉戟、雪球、珍珠和模组物品不与原版弓一起冒进。
+- 推荐 marker语义为：确实发射时只显示一个 MyGO基础隐藏初始方向白点；不是最终落点，多箭仍一个点；低蓄力/无箭不显示；authority/state/internal错误只写日志。该玩家可见决定在 Stage 9B接线前确认。
+
 ## 2026-08-11：阶段 8E 连续挖掘无停顿候选（已安装，核心简测通过，待完整验收）
 
 ### 用户实机结论
@@ -416,6 +462,7 @@ Fabric Loom 确认兼容后，再移除该兼容参数。长期最稳妥的工�
 - 阶段 7A 已完成空手/精确 `BlockItem` 普通右键的权威隐藏射线、主副手 fallback、有效区拒绝和白点/红叉；用户已确认急停同一瞬间放置及右键回归正常。复杂右键仍整次 `BYPASS`。
 - 阶段 8A～8D 历史基线已接管普通实体攻击与连续挖掘，`PRIMARY_ATTACK + MINING` 已原子开放并安装；用户已确认右键、当前块锁定和未挖完换目标正常，但成功破坏后的下一块停顿未通过。
 - 阶段 8E 已构建并安装：既有 bundle 新增 `MINING_PIPELINE`，协议 minor 为 `1`；普通生存成功后有意取消 vanilla 5 tick 并至多预测下一块，旧 Stage 8 `FULL` 若缺少该 capability 必须拒绝协商。当前只剩用户实机连续感、清理与回归验收。
+- Stage 9A 的纯 Java 刚体旋转与严格 `AimActionContext` 已实现并通过独立复审；没有接协议、能力位、Mixin或玩法 runtime，当前测试实例也没有替换。`PROJECTILE_USE / RELEASE_USE`继续 `BYPASS`。
 - 两个基础参考值已完成实测并冻结；潜行、自然 `0.20s` 慢尾巴、跳跃落地尾巴、最终归零、可见反向跨 `P=0.34` 瞬时 snap、低速补按不清自然尾巴及阶段 7A 右键同 tick 已经过观察。
 - 首轮视觉测试已确认保留疾跑动态 FOV 投影，不做补偿。
 - `15° / DYNAMIC 0.40` 已完成视觉冻结；本轮只为框线增加 `FULL + TARGET_REGION_PREVIEW` 模式门控，不改其已验收尺寸。
@@ -439,9 +486,10 @@ Fabric Loom 确认兼容后，再移除该兼容参数。长期最稳妥的工�
 - CS 准心完整样式编辑器。
 - 急停自然停车影子模拟和成功提示音。
 - 一般一次性右键物品、投射物、蓄力释放与持续使用动作接管。
+- Stage 9B 原版弓释放竖切；marker初始方向/no-effect语义确认前不接线。
 - 阶段 7A 的专服、复杂物品 BYPASS 与模组 callback 实机兼容性验收。
 - Fabric 之外的 NeoForge / Forge 移植。
 
 ## 下一验收点
 
-阶段 8E 新候选已经安装。用户只需按 `TESTING_GUIDE.md` 肉眼观察普通生存 8 块连续挖掘、移动挖掘、未完成换目标、创造限速、松手/换工具/转空气清理、实体左击与阶段 7A 右键回归。无需读 F3、记 actionId 或抄日志；正常关闭游戏并反馈肉眼异常后，Codex 再读取 `MYGO_PRIMARY / MYGO_ACTION / BOUNDARY` 完成对账。
+阶段 8E 新候选已经安装。用户仍可按 `TESTING_GUIDE.md` 补做普通生存 8 块连续挖掘、移动挖掘、未完成换目标、创造限速、松手/换工具/转空气清理、实体左击与阶段 7A 右键回归；无需读 F3、记 actionId或抄日志，关闭游戏后由 Codex对账。开发侧已推进到无玩法效果的 Stage 9A纯核心；下一代码门槛是确认 Stage 9B 原版弓白点是否表示 MyGO基础隐藏初始发射方向，再建立 release协议与动作接线。

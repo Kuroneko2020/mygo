@@ -264,17 +264,40 @@
 
 ## 阶段 9：投射物、蓄力与长动作
 
-- [ ] 实现严格作用域化的 `AimActionContext`，任何异常路径都用 `try/finally` 清理。
-- [ ] 弓和三叉戟在释放瞬间采样。
+### 9A：隐藏方向刚体旋转与严格动作上下文（纯核心已完成）
+
+> 证据边界：本小节只有纯 Java 源码、单元测试和静态编译；没有注册 payload、capability、Mixin 或 runtime，没有安装新 JAR，也没有新的玩家可见行为。
+
+- [x] 实现 `AimDirectionRotation`：把权威 forward 刚体旋转到隐藏方向，保持任意弹丸向量长度和多弹丸间夹角。
+- [x] 零/非有限/反平行端点 fail closed；零弹丸向量仍保持零。
+- [x] 实现严格作用域化的 `AimActionContext`，只允许当前线程、栈顶 frame、对象身份相同的 owner读取。
+- [x] 正常嵌套遮蔽/恢复、异常退出、无效 open、重复 close、同线程乱序 close与跨线程误用均有独立测试。
+- [x] 最后一 frame关闭使用 `ThreadLocal.remove()`；乱序关闭清整栈，错误线程不能消费 owner线程的关闭权。
+- [x] 完整规格与 TDD过程记录在 `docs/superpowers/specs/2026-08-11-stage9a-aim-action-context-design.md` 和 `docs/superpowers/plans/2026-08-11-stage9a-aim-action-context.md`。
+- 边界：Stage 9A 的完成不能把 `PROJECTILE_USE / RELEASE_USE` 从 `BYPASS` 改成已支持。
+
+### 9B：原版弓释放竖切（待确认 marker 后实施）
+
+- [ ] 冻结协议 minor 2 与 `RELEASE_USE`原子能力门禁；不提前广告 `PROJECTILE_USE`。
+- [ ] 增加独立 release attempt/result、exact replay和全局动作 FIFO接线。
+- [ ] 客户端只发送一枚自定义释放事务，保留本地释放一次并抑制 raw `RELEASE_USE_ITEM`。
+- [ ] 服务端在严格 `AimActionContext` 内调用一次原版 `player.releaseUsingItem()`，异常时总能清 context。
+- [ ] 在原版 uncertainty之前整体旋转每枚投射物基础方向，保持 power、uncertainty与多箭角差。
+- [ ] 冻结成功发射、低蓄力、无箭、状态拒绝和内部错误的结算与 marker语义。
+- [ ] 完成低蓄力、无箭、多箭、replay、authority/session boundary、防双箭/双扣和原版右/左键回归。
+
+### 9C：其他原版动作与适配边界（待 9B 验证后）
+
+- [ ] 弓以外的三叉戟在释放瞬间采样；激流推进单独评估，不能冒充普通弹道。
 - [ ] 雪球、末影珍珠和类似即时投射物在实际使用时采样。
-- [ ] 弩在实际发射瞬间采样。
+- [ ] 弩在实际发射瞬间采样，而不是装填完成时采样。
 - [ ] `use / useOn / releaseUsing / finishUsing` 读取同一动作上下文。
 - [ ] 单次多弹丸共享 MyGO 基础偏移，同时保留物品自身的弹丸分布。
 - [ ] 自动完成型长按动作按完成边界重新采样。
 - [ ] `onUseTick` 连射和持续射线不冒充自动兼容，留给适配 API。
 - [ ] 实机验收每一种原版动作和至少一个使用标准调用链的模组物品。
 
-完成定义：原版普通动作、蓄力释放和投射物均遵守“作用那一瞬间决定偏移”。
+完成定义：9A 只完成内部安全基座；只有 9B/9C 对应协议、动作接线和实机验收完成后，原版蓄力释放与投射物才可宣称遵守“作用那一瞬间决定偏移”。
 
 ## 阶段 10：急停成功判定与提示音
 
@@ -360,4 +383,4 @@
 
 ## 当前下一步
 
-阶段 2～7A 已完成对应代码和集成服务器实机验收。历史阶段 8 基线帮助确认右键、当前块锁定和未完成换目标正常，也暴露了成功破坏后的块间停顿。阶段 8E 已完成源码复审、61 套件/309 项全量测试、`clean build`、哈希、旧版归档和测试实例安装；Codex 没有启动游戏。当前下一步由用户按 `TESTING_GUIDE.md` 做肉眼序列，日志只在关闭游戏后由开发侧检查。CS 准心、急停音和投射物仍未开始；专服与模组兼容性仍是独立门槛。
+阶段 2～7A 已完成对应代码和集成服务器实机验收。历史阶段 8 基线帮助确认右键、当前块锁定和未完成换目标正常，也暴露了成功破坏后的块间停顿。阶段 8E 已完成源码复审、61 套件/309 项全量测试、`clean build`、哈希、旧版归档和测试实例安装；用户简测确认核心连续路径完全可行，但完整肉眼序列与日志对账仍未完成。Stage 9A 已建立纯 Java 的投射物刚体旋转和严格动作上下文，尚未接入任何玩法。当前开发门槛是先确认 Stage 9B 原版弓的 marker语义，再实施协议与释放竖切；`PROJECTILE_USE / RELEASE_USE` 继续 `BYPASS`。Codex 没有启动游戏，专服与模组兼容性仍是独立门槛。

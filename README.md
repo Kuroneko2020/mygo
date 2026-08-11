@@ -15,6 +15,8 @@ MyGO 把 CS 风格的“速度决定精度”规则应用到 Minecraft 的通用
 
 阶段 8A～8D 的普通左键、实体攻击和连续挖掘基线已经构建并安装；用户随后实机确认右键回归、当前块锁定和未挖完换目标正常，但发现普通生存成功挖掉一块后，下一块仍有可感知停顿。阶段 8E 已在该基线上加入“无感连续挖掘流水线”：限定路径中有意取消原版生存成功破坏后的 5 tick 间隔，并至多预测启动下一块。用户已做一次简短实机检查，确认核心连续挖掘手感“完全可行”；但尚未执行测试指南中的完整长序列、创造/清理/左右键回归与事后日志对账。下列“已实现”只表示源码或已有证据对应的层级，不把这次简测扩大为整阶段实机验收：
 
+阶段 9A 已继续完成纯 Java 的隐藏方向刚体旋转与严格 `AimActionContext`：一次动作可把多枚投射物的原始基础方向整体旋转到同一 MyGO 隐藏方向，同时保持各自速度和夹角；上下文以当前线程、栈顶 frame和 owner对象身份隔离，并覆盖异常、乱序关闭与跨线程误用。它目前只是后续原版弓竖切的内部基座，没有接入 payload、capability、Mixin 或 runtime，没有新的游戏内效果；`PROJECTILE_USE / RELEASE_USE` 仍按原版 `BYPASS`。
+
 - [x] 26.2 Fabric 工程骨架
 - [x] 纯 Java 精度参数与校验
 - [x] 地面移动、空中、落地恢复和总扩散数学
@@ -66,6 +68,10 @@ MyGO 把 CS 风格的“速度决定精度”规则应用到 Minecraft 的通用
 - [x] 无感流水线候选 JAR 为 `482,718` 字节，SHA-256 `2AB26F4FD8DD4B7F2784EBE766902E1A534051D6A3B4F847505176ED3FB40915`；旧阶段 8 安装版已按 `139CC2C2` 归档，新候选已安装且构建/安装哈希一致
 - [x] 无感流水线核心路径简测：普通生存成功破坏后顺势进入下一块，用户反馈完全可行
 - [ ] 无感流水线候选的完整集成服务器肉眼序列与事后日志对账
+- [x] Stage 9A 纯核心：最小刚体旋转保持投射物长度/夹角，严格 `AimActionContext` 以 owner身份、栈顶和线程隔离动作
+- [x] Stage 9A 生命周期自动测试：正常嵌套、异常恢复、无效 open、乱序/重复 close和跨线程隔离均 fail closed
+- [x] Stage 9A `clean build`：63个套件、326项测试全部通过；JAR `489,860`字节，SHA-256 `02BFAF791D2C2719F2B5E8AF2D382D748A1970ED889BA903E020F49C911CB8F8`，未安装且无玩法接线
+- [ ] Stage 9B 原版弓释放协议、动作接线、marker语义与实机验收；当前投射物仍完整走原版
 
 配置保存在 `config/mygo-gameplay.json` 与 `config/mygo-client.json`。安装 Mod Menu 后可从
 游戏内打开当前有限菜单：客户端外观项即时预览并保存；本地玩法项只暂存给下一次完整
@@ -74,8 +80,9 @@ MyGO 把 CS 风格的“速度决定精度”规则应用到 Minecraft 的通用
 原子要求 `TARGET_REGION_PREVIEW + SECONDARY_USE + PRIMARY_ATTACK + MINING + MINING_PIPELINE +
 ACTION_MARKER + ACTION_AUTHORITY_SYNC`，另广告 `HIDDEN_RAY_DIAGNOSTIC`；旧端点不能以缺少
 `MINING_PIPELINE` 的旧 Stage 8 `FULL` 静默连接。`FULL` 中，阶段 7A 普通右键子集和阶段 8
-普通左键 bundle 使用真实权威结算；`PROJECTILE_USE / RELEASE_USE` 及复杂物品仍保持明确
-`BYPASS`。F3 开启时，右键写 `MYGO_ACTION v=1`，左键/挖掘写
+普通左键 bundle 使用真实权威结算；Stage 9A 的内部数学/上下文不改变能力协商，
+`PROJECTILE_USE / RELEASE_USE` 及复杂物品仍保持明确 `BYPASS`。F3 开启时，右键写
+`MYGO_ACTION v=1`，左键/挖掘写
 `MYGO_PRIMARY v=1 event=SENT/RESULT/MINING_END`，流水线候选另记录 predecessor、预测目标与
 匹配结果；玩家只需按测试指南观察并依次操作，无需读 F3 或手抄数据，关闭游戏后再由 Codex
 读取 `latest.log` 对账。
@@ -88,8 +95,9 @@ ACTION_MARKER + ACTION_AUTHORITY_SYNC`，另广告 `HIDDEN_RAY_DIAGNOSTIC`；旧
 26.2 动作接入证据见
 [`ACTION_ENTRY_RESEARCH.md`](ACTION_ENTRY_RESEARCH.md)，网络生命周期与专服边界见
 [`NETWORK_PROTOCOL_RESEARCH.md`](NETWORK_PROTOCOL_RESEARCH.md)。当前阶段 8E 已安装候选在阶段 8
-普通左键/连续挖掘与阶段 7A 空手/普通 `BlockItem` 整次右键之上增加单块预测流水线；投射物、
-蓄力/持续使用、一般复杂右键及特殊左键物品仍按各自策略 `BYPASS`。
+普通左键/连续挖掘与阶段 7A 空手/普通 `BlockItem` 整次右键之上增加单块预测流水线；Stage 9A
+只增加尚未接线的投射物方向/作用域内核，投射物、蓄力/持续使用、一般复杂右键及特殊左键物品
+仍按各自策略 `BYPASS`。
 
 ## 构建
 

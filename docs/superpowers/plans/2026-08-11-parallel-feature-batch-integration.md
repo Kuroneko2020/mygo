@@ -86,4 +86,3 @@
 - [ ] Count XML suites/tests/failures/errors/skips; inspect non-sources JAR for nested JARs/client-only common leaks; compute byte size and SHA-256.
 - [ ] Fast-forward main only after review/build evidence is clean, push `origin/main`, then verify the remote commit and GitHub Actions status.
 - [ ] Do not copy the JAR into the Minecraft instance and do not describe it as installed or gameplay-tested.
-

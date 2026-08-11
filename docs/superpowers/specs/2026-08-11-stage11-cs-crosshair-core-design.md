@@ -63,4 +63,3 @@
 - v0→v1→v2、v1→v2、v2 round-trip、非法 JSON类型/值、gameplay无形状变化。
 - renderer选择 CS/原版路径、保留攻击指示器所需的纯决策测试。
 - 菜单 draft保存、默认、取消回滚和 sound字段不丢失。
-

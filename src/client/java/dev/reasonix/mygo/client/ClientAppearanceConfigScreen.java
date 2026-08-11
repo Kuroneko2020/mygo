@@ -3,30 +3,39 @@ package dev.reasonix.mygo.client;
 import dev.reasonix.mygo.MyGo;
 import dev.reasonix.mygo.client.protocol.ClientRuntimeState;
 import dev.reasonix.mygo.config.ClientAppearanceConfig;
+import dev.reasonix.mygo.config.CsCrosshairStyle;
 import dev.reasonix.mygo.config.MyGoConfigException;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
+import net.minecraft.client.gui.components.ScrollableLayout;
+import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.BiFunction;
+import java.util.function.DoubleFunction;
+import java.util.function.DoubleSupplier;
 
 /** Client-owned presentation settings with immediate in-memory preview. */
 final class ClientAppearanceConfigScreen extends Screen {
 	private static final Component TITLE = Component.translatable(
 			"mygo.config.appearance.title"
 	);
+	private static final int CONTROL_HEIGHT = 20;
+	private static final int CONTROL_SPACING = 4;
 	private final Screen parent;
 	private final ClientConfigManager manager;
 	private final ClientRuntimeState runtime;
-	private final ClientAppearanceConfig original;
-	private AppearanceDraft draft;
+	private ClientAppearanceDraft draft;
 	private Component errorMessage;
 	private boolean finished;
 
@@ -35,8 +44,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 		this.parent = parent;
 		this.manager = MyGoClient.configManager();
 		this.runtime = MyGoClient.runtime();
-		this.original = manager.current();
-		this.draft = new AppearanceDraft(original);
+		this.draft = ClientAppearanceDraft.from(manager.current());
 	}
 
 	@Override
@@ -44,112 +52,291 @@ final class ClientAppearanceConfigScreen extends Screen {
 		addCenteredNote(
 				Component.translatable("mygo.config.appearance.preview_note")
 						.withStyle(ChatFormatting.GRAY),
-				30,
-				2
+				28,
+				1
 		);
-		int totalWidth = Math.min(318, this.width - 20);
-		int gap = 8;
-		int columnWidth = (totalWidth - gap) / 2;
-		int left = (this.width - totalWidth) / 2;
-		int right = left + columnWidth + gap;
-		int y = 52;
 
-		addToggle(
-				left,
-				y,
-				columnWidth,
+		int totalWidth = Math.min(330, this.width - 24);
+		int contentWidth = Math.max(120, totalWidth - 14);
+		int scrollTop = 44;
+		int scrollHeight = Math.max(40, this.height - scrollTop - 42);
+		LinearLayout content = LinearLayout.vertical().spacing(CONTROL_SPACING);
+		ClientAppearanceConfig current = draft.toConfig();
+
+		content.addChild(toggle(
+				contentWidth,
 				"mygo.config.appearance.enabled",
-				draft.appearanceEnabled,
-				value -> draft.appearanceEnabled = value
-		);
-		addToggle(
-				right,
-				y,
-				columnWidth,
+				current.appearanceEnabled(),
+				ClientAppearanceDraft::withAppearanceEnabled,
+				true
+		));
+		content.addChild(toggle(
+				contentWidth,
+				"mygo.config.appearance.cs.enabled",
+				current.csCrosshairEnabled(),
+				ClientAppearanceDraft::withCsCrosshairEnabled,
+				true
+		));
+
+		CycleButton<CsCrosshairStyle> style = CycleButton
+				.builder(ClientAppearanceConfigScreen::styleName, current.csCrosshair().style())
+				.withValues(List.of(CsCrosshairStyle.values()))
+				.create(
+						0,
+						0,
+						contentWidth,
+						CONTROL_HEIGHT,
+						Component.translatable("mygo.config.appearance.cs.style"),
+						(button, value) -> {
+							draft = draft.withStyle(value);
+							preview();
+							this.rebuildWidgets();
+						}
+				);
+		style.active = current.csCrosshairEnabled();
+		content.addChild(style);
+
+		content.addChild(slider(
+				contentWidth,
+				"mygo.config.appearance.cs.length",
+				0.5,
+				32.0,
+				0.5,
+				1,
+				current.csCrosshair().length(),
+				() -> draft.toConfig().csCrosshair().length(),
+				value -> draft.withLength(value),
+				current.csCrosshairEnabled()
+		));
+		content.addChild(slider(
+				contentWidth,
+				"mygo.config.appearance.cs.thickness",
+				1.0,
+				8.0,
+				1.0,
+				0,
+				current.csCrosshair().thickness(),
+				() -> draft.toConfig().csCrosshair().thickness(),
+				value -> draft.withThickness(value),
+				current.csCrosshairEnabled()
+		));
+		content.addChild(slider(
+				contentWidth,
+				"mygo.config.appearance.cs.gap",
+				-8.0,
+				32.0,
+				1.0,
+				0,
+				current.csCrosshair().gap(),
+				() -> draft.toConfig().csCrosshair().gap(),
+				value -> draft.withGap(value),
+				current.csCrosshairEnabled()
+		));
+		content.addChild(toggle(
+				contentWidth,
+				"mygo.config.appearance.cs.t_style",
+				current.csCrosshair().tStyle(),
+				ClientAppearanceDraft::withTStyle,
+				current.csCrosshairEnabled()
+		));
+		content.addChild(toggle(
+				contentWidth,
+				"mygo.config.appearance.cs.center_dot",
+				current.csCrosshair().centerDot(),
+				ClientAppearanceDraft::withCsCenterDot,
+				current.csCrosshairEnabled()
+		));
+		content.addChild(toggle(
+				contentWidth,
+				"mygo.config.appearance.cs.outline",
+				current.csCrosshair().outline(),
+				ClientAppearanceDraft::withOutline,
+				current.csCrosshairEnabled()
+		));
+		content.addChild(note(
+				"mygo.config.appearance.cs.style5_note",
+				contentWidth,
+				ChatFormatting.GRAY
+		));
+		content.addChild(note(
+				"mygo.config.appearance.cs.color_note",
+				contentWidth,
+				ChatFormatting.GOLD
+		));
+
+		AbstractWidget vanillaSpread = toggle(
+				contentWidth,
 				"mygo.config.appearance.dynamic_spread",
-				draft.dynamicSpreadEnabled,
-				value -> draft.dynamicSpreadEnabled = value
+				current.vanillaCrosshairDynamicSpreadEnabled(),
+				ClientAppearanceDraft::withVanillaDynamicSpread,
+				!current.csCrosshairEnabled()
 		);
-		addToggle(
-				left,
-				y + 24,
-				columnWidth,
+		content.addChild(vanillaSpread);
+		AbstractWidget vanillaDot = toggle(
+				contentWidth,
 				"mygo.config.appearance.center_dot",
-				draft.centerDotEnabled,
-				value -> draft.centerDotEnabled = value
+				current.centerDotEnabled(),
+				ClientAppearanceDraft::withVanillaCenterDot,
+				!current.csCrosshairEnabled()
 		);
-		addToggle(
-				right,
-				y + 24,
-				columnWidth,
+		content.addChild(vanillaDot);
+
+		content.addChild(toggle(
+				contentWidth,
 				"mygo.config.appearance.target_frame",
-				draft.blockTargetFrameEnabled,
-				value -> draft.blockTargetFrameEnabled = value
-		);
-		addToggle(
-				left,
-				y + 48,
-				columnWidth,
+				current.blockTargetFrameEnabled(),
+				ClientAppearanceDraft::withBlockTargetFrame,
+				true
+		));
+		content.addChild(toggle(
+				contentWidth,
 				"mygo.config.appearance.full_frame",
-				draft.showFullSizeFrame,
-				value -> draft.showFullSizeFrame = value
-		);
-		this.addRenderableWidget(new FrameWidthSlider(
-				right,
-				y + 48,
-				columnWidth,
-				draft.frameWidthMultiplier
+				current.showFullSizeFrame(),
+				ClientAppearanceDraft::withFullSizeFrame,
+				true
 		));
-		addToggle(
-				left,
-				y + 72,
-				columnWidth,
+		content.addChild(slider(
+				contentWidth,
+				"mygo.config.appearance.frame_width",
+				0.5,
+				3.0,
+				0.1,
+				1,
+				current.frameWidthMultiplier(),
+				() -> draft.toConfig().frameWidthMultiplier(),
+				value -> draft.withFrameWidth((float) value),
+				true
+		));
+		content.addChild(toggle(
+				contentWidth,
 				"mygo.config.appearance.action_marker",
-				draft.actionMarkerEnabled,
-				value -> draft.actionMarkerEnabled = value
-		);
-		this.addRenderableWidget(new ActionMarkerDurationSlider(
-				right,
-				y + 72,
-				columnWidth,
-				draft.actionMarkerDurationSeconds
+				current.actionMarkerEnabled(),
+				ClientAppearanceDraft::withActionMarker,
+				true
 		));
-		addCenteredNote(
-				Component.translatable("mygo.config.appearance.future_note")
-						.withStyle(ChatFormatting.GOLD),
-				152,
-				2
-		);
+		content.addChild(slider(
+				contentWidth,
+				"mygo.config.appearance.action_marker_duration",
+				0.05,
+				ClientAppearanceConfig.MAX_ACTION_MARKER_DURATION_SECONDS,
+				0.05,
+				2,
+				current.actionMarkerDurationSeconds(),
+				() -> draft.toConfig().actionMarkerDurationSeconds(),
+				draft::withActionMarkerDuration,
+				true
+		));
+		content.addChild(toggle(
+				contentWidth,
+				"mygo.config.appearance.counter_stop_sound",
+				current.counterStopSoundEnabled(),
+				ClientAppearanceDraft::withCounterStopSoundEnabled,
+				true
+		));
+		content.addChild(slider(
+				contentWidth,
+				"mygo.config.appearance.counter_stop_sound_volume",
+				0.0,
+				1.0,
+				0.05,
+				2,
+				current.counterStopSoundVolume(),
+				() -> draft.toConfig().counterStopSoundVolume(),
+				draft::withCounterStopSoundVolume,
+				true
+		));
+
 		if (errorMessage != null) {
-			addCenteredNote(errorMessage.copy().withStyle(ChatFormatting.RED), 172, 2);
+			content.addChild(new MultiLineTextWidget(
+					errorMessage.copy().withStyle(ChatFormatting.RED),
+					this.font
+			).setMaxWidth(contentWidth).setCentered(true));
 		}
 
-		int footerWidth = Math.min(318, this.width - 20);
-		int footerButtonWidth = (footerWidth - gap * 2) / 3;
-		int footerX = (this.width - footerWidth) / 2;
-		int footerY = this.height - 28;
+		ScrollableLayout scroll = new ScrollableLayout(this.minecraft, content, scrollHeight);
+		scroll.setMinWidth(totalWidth);
+		scroll.arrangeElements();
+		scroll.setPosition((this.width - scroll.getWidth()) / 2, scrollTop);
+		scroll.visitWidgets(this::addRenderableWidget);
+
+		addFooter();
+	}
+
+	private void addFooter() {
+		int gap = 8;
+		int footerWidth = Math.min(330, this.width - 24);
+		int buttonWidth = (footerWidth - gap * 2) / 3;
+		int x = (this.width - footerWidth) / 2;
+		int y = this.height - 28;
 		this.addRenderableWidget(Button.builder(
 				CommonComponents.GUI_DONE,
 				button -> saveAndClose()
-		).bounds(footerX, footerY, footerButtonWidth, 20).build());
+		).bounds(x, y, buttonWidth, CONTROL_HEIGHT).build());
 		this.addRenderableWidget(Button.builder(
 				Component.translatable("mygo.config.reset"),
 				button -> resetDefaults()
-		).bounds(
-				footerX + footerButtonWidth + gap,
-				footerY,
-				footerButtonWidth,
-				20
-		).build());
+		).bounds(x + buttonWidth + gap, y, buttonWidth, CONTROL_HEIGHT).build());
 		this.addRenderableWidget(Button.builder(
 				CommonComponents.GUI_CANCEL,
 				button -> cancelAndClose()
-		).bounds(
-				footerX + (footerButtonWidth + gap) * 2,
-				footerY,
-				footerButtonWidth,
-				20
-		).build());
+		).bounds(x + (buttonWidth + gap) * 2, y, buttonWidth, CONTROL_HEIGHT).build());
+	}
+
+	private AbstractWidget toggle(
+			int width,
+			String translationKey,
+			boolean initial,
+			BiFunction<ClientAppearanceDraft, Boolean, ClientAppearanceDraft> update,
+			boolean active
+	) {
+		CycleButton<Boolean> button = CycleButton.onOffBuilder(initial).create(
+				0,
+				0,
+				width,
+				CONTROL_HEIGHT,
+				Component.translatable(translationKey),
+				(widget, value) -> {
+					draft = update.apply(draft, value);
+					preview();
+					this.rebuildWidgets();
+				}
+		);
+		button.active = active;
+		return button;
+	}
+
+	private AbstractWidget slider(
+			int width,
+			String translationKey,
+			double minimum,
+			double maximum,
+			double step,
+			int decimals,
+			double initial,
+			DoubleSupplier currentValue,
+			DoubleFunction<ClientAppearanceDraft> update,
+			boolean active
+	) {
+		SteppedSlider slider = new SteppedSlider(
+				width,
+				translationKey,
+				minimum,
+				maximum,
+				step,
+				decimals,
+				initial,
+				currentValue,
+				update
+		);
+		slider.active = active;
+		return slider;
+	}
+
+	private MultiLineTextWidget note(String key, int width, ChatFormatting formatting) {
+		return new MultiLineTextWidget(
+				Component.translatable(key).withStyle(formatting),
+				this.font
+		).setMaxWidth(width).setCentered(true);
 	}
 
 	private void addCenteredNote(Component message, int y, int maxRows) {
@@ -161,33 +348,12 @@ final class ClientAppearanceConfigScreen extends Screen {
 		this.addRenderableOnly(note);
 	}
 
-	private void addToggle(
-			int x,
-			int y,
-			int width,
-			String translationKey,
-			boolean initial,
-			BooleanConsumer consumer
-	) {
-		this.addRenderableWidget(CycleButton.onOffBuilder(initial).create(
-				x,
-				y,
-				width,
-				20,
-				Component.translatable(translationKey),
-				(button, value) -> {
-					consumer.accept(value);
-					preview();
-				}
-		));
-	}
-
 	private void preview() {
 		runtime.applyAppearance(draft.toConfig());
 	}
 
 	private void resetDefaults() {
-		draft = new AppearanceDraft(ClientAppearanceConfig.defaults());
+		draft = draft.reset();
 		preview();
 		errorMessage = null;
 		this.rebuildWidgets();
@@ -206,11 +372,10 @@ final class ClientAppearanceConfigScreen extends Screen {
 					manager.path(),
 					exception
 			);
-			draft = new AppearanceDraft(original);
+			ClientAppearanceConfig original = draft.cancelledConfig();
+			draft = ClientAppearanceDraft.from(original);
 			runtime.applyAppearance(original);
-			errorMessage = Component.translatable(
-					"mygo.config.appearance.save_failed"
-			);
+			errorMessage = Component.translatable("mygo.config.appearance.save_failed");
 			this.rebuildWidgets();
 		}
 	}
@@ -222,7 +387,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 
 	private void rollbackPreview() {
 		if (!finished) {
-			runtime.applyAppearance(original);
+			runtime.applyAppearance(draft.cancelledConfig());
 			finished = true;
 		}
 	}
@@ -245,129 +410,75 @@ final class ClientAppearanceConfigScreen extends Screen {
 			float partialTick
 	) {
 		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-		graphics.centeredText(this.font, this.title, this.width / 2, 16, 0xFFFFFFFF);
+		graphics.centeredText(this.font, this.title, this.width / 2, 12, 0xFFFFFFFF);
 	}
 
-	@FunctionalInterface
-	private interface BooleanConsumer {
-		void accept(boolean value);
+	private static Component styleName(CsCrosshairStyle style) {
+		return Component.translatable(switch (style) {
+			case STYLE_2_SPLIT -> "mygo.config.appearance.cs.style_2";
+			case STYLE_3_DYNAMIC -> "mygo.config.appearance.cs.style_3";
+			case STYLE_4_STATIC -> "mygo.config.appearance.cs.style_4";
+			case STYLE_5_LEGACY -> "mygo.config.appearance.cs.style_5";
+		});
 	}
 
-	private final class FrameWidthSlider extends AbstractSliderButton {
-		private static final double MINIMUM = 0.5;
-		private static final double MAXIMUM = 3.0;
+	private final class SteppedSlider extends AbstractSliderButton {
+		private final String translationKey;
+		private final double minimum;
+		private final double maximum;
+		private final double step;
+		private final int decimals;
+		private final DoubleSupplier currentValue;
+		private final DoubleFunction<ClientAppearanceDraft> update;
 
-		private FrameWidthSlider(int x, int y, int width, float initial) {
+		private SteppedSlider(
+				int width,
+				String translationKey,
+				double minimum,
+				double maximum,
+				double step,
+				int decimals,
+				double initial,
+				DoubleSupplier currentValue,
+				DoubleFunction<ClientAppearanceDraft> update
+		) {
 			super(
-					x,
-					y,
+					0,
+					0,
 					width,
-					20,
+					CONTROL_HEIGHT,
 					Component.empty(),
-					clamp01((initial - MINIMUM) / (MAXIMUM - MINIMUM))
+					clamp01((initial - minimum) / (maximum - minimum))
 			);
+			this.translationKey = translationKey;
+			this.minimum = minimum;
+			this.maximum = maximum;
+			this.step = step;
+			this.decimals = decimals;
+			this.currentValue = currentValue;
+			this.update = update;
 			updateMessage();
 		}
 
 		@Override
 		protected void updateMessage() {
 			setMessage(Component.translatable(
-					"mygo.config.appearance.frame_width",
-					String.format(Locale.ROOT, "%.1f", draft.frameWidthMultiplier)
+					translationKey,
+					String.format(Locale.ROOT, "%." + decimals + "f", currentValue.getAsDouble())
 			));
 		}
 
 		@Override
 		protected void applyValue() {
-			double raw = MINIMUM + this.value * (MAXIMUM - MINIMUM);
-			draft.frameWidthMultiplier = (float) (Math.round(raw * 10.0) / 10.0);
+			double raw = minimum + this.value * (maximum - minimum);
+			double stepped = minimum + Math.round((raw - minimum) / step) * step;
+			stepped = Math.max(minimum, Math.min(maximum, stepped));
+			draft = update.apply(stepped);
 			preview();
 		}
 
 		private static double clamp01(double value) {
 			return Math.max(0.0, Math.min(1.0, value));
-		}
-	}
-
-	private final class ActionMarkerDurationSlider extends AbstractSliderButton {
-		private static final double MINIMUM = 0.05;
-		private static final double MAXIMUM =
-				ClientAppearanceConfig.MAX_ACTION_MARKER_DURATION_SECONDS;
-
-		private ActionMarkerDurationSlider(int x, int y, int width, double initial) {
-			super(
-					x,
-					y,
-					width,
-					20,
-					Component.empty(),
-					clamp01((initial - MINIMUM) / (MAXIMUM - MINIMUM))
-			);
-			updateMessage();
-		}
-
-		@Override
-		protected void updateMessage() {
-			setMessage(Component.translatable(
-					"mygo.config.appearance.action_marker_duration",
-					String.format(Locale.ROOT, "%.2f", draft.actionMarkerDurationSeconds)
-			));
-		}
-
-		@Override
-		protected void applyValue() {
-			double raw = MINIMUM + this.value * (MAXIMUM - MINIMUM);
-			draft.actionMarkerDurationSeconds = Math.round(raw * 20.0) / 20.0;
-			preview();
-		}
-
-		private static double clamp01(double value) {
-			return Math.max(0.0, Math.min(1.0, value));
-		}
-	}
-
-	private static final class AppearanceDraft {
-		private final ClientAppearanceConfig base;
-		private boolean appearanceEnabled;
-		private boolean dynamicSpreadEnabled;
-		private boolean centerDotEnabled;
-		private boolean blockTargetFrameEnabled;
-		private boolean showFullSizeFrame;
-		private float frameWidthMultiplier;
-		private boolean actionMarkerEnabled;
-		private double actionMarkerDurationSeconds;
-
-		private AppearanceDraft(ClientAppearanceConfig config) {
-			base = config;
-			appearanceEnabled = config.appearanceEnabled();
-			dynamicSpreadEnabled = config.vanillaCrosshairDynamicSpreadEnabled();
-			centerDotEnabled = config.centerDotEnabled();
-			blockTargetFrameEnabled = config.blockTargetFrameEnabled();
-			showFullSizeFrame = config.showFullSizeFrame();
-			frameWidthMultiplier = config.frameWidthMultiplier();
-			actionMarkerEnabled = config.actionMarkerEnabled();
-			actionMarkerDurationSeconds = config.actionMarkerDurationSeconds();
-		}
-
-		private ClientAppearanceConfig toConfig() {
-			return new ClientAppearanceConfig(
-					base.formatVersion(),
-					appearanceEnabled,
-					base.csCrosshairEnabled(),
-					base.csCrosshair(),
-					dynamicSpreadEnabled,
-					centerDotEnabled,
-					blockTargetFrameEnabled,
-					showFullSizeFrame,
-					base.frameColor(),
-					frameWidthMultiplier,
-					actionMarkerEnabled,
-					actionMarkerDurationSeconds,
-					base.acceptedMarkerColor(),
-					base.rejectedMarkerColor(),
-					base.counterStopSoundEnabled(),
-					base.counterStopSoundVolume()
-			);
 		}
 	}
 }

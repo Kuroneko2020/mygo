@@ -1,0 +1,137 @@
+package dev.reasonix.mygo.client;
+
+import dev.reasonix.mygo.config.ClientAppearanceConfig;
+import dev.reasonix.mygo.config.ConfigFormat;
+import dev.reasonix.mygo.config.CsCrosshairConfig;
+import dev.reasonix.mygo.config.CsCrosshairStyle;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ClientAppearanceDraftTest {
+	@Test
+	void changingOneCsFieldPreservesEveryOtherCsFrameMarkerAndSoundField() {
+		ClientAppearanceConfig original = nonDefaultAppearance();
+
+		ClientAppearanceConfig changed = ClientAppearanceDraft.from(original)
+				.withLength(12.5)
+				.toConfig();
+
+		assertEquals(12.5, changed.csCrosshair().length());
+		assertEquals(original.csCrosshair().style(), changed.csCrosshair().style());
+		assertEquals(original.csCrosshair().thickness(), changed.csCrosshair().thickness());
+		assertEquals(original.csCrosshair().gap(), changed.csCrosshair().gap());
+		assertEquals(original.csCrosshair().tStyle(), changed.csCrosshair().tStyle());
+		assertEquals(original.csCrosshair().centerDot(), changed.csCrosshair().centerDot());
+		assertEquals(original.csCrosshair().centerDotSize(), changed.csCrosshair().centerDotSize());
+		assertEquals(original.csCrosshair().colorArgb(), changed.csCrosshair().colorArgb());
+		assertEquals(original.csCrosshair().outline(), changed.csCrosshair().outline());
+		assertEquals(
+				original.csCrosshair().outlineThickness(),
+				changed.csCrosshair().outlineThickness()
+		);
+		assertEquals(original.frameColor(), changed.frameColor());
+		assertEquals(original.frameWidthMultiplier(), changed.frameWidthMultiplier());
+		assertEquals(original.actionMarkerEnabled(), changed.actionMarkerEnabled());
+		assertEquals(
+				original.actionMarkerDurationSeconds(),
+				changed.actionMarkerDurationSeconds()
+		);
+		assertEquals(original.acceptedMarkerColor(), changed.acceptedMarkerColor());
+		assertEquals(original.rejectedMarkerColor(), changed.rejectedMarkerColor());
+		assertEquals(original.counterStopSoundEnabled(), changed.counterStopSoundEnabled());
+		assertEquals(original.counterStopSoundVolume(), changed.counterStopSoundVolume());
+	}
+
+	@Test
+	void fieldSpecificMethodsComposeWithoutDroppingUneditedValues() {
+		ClientAppearanceConfig changed = ClientAppearanceDraft.from(nonDefaultAppearance())
+				.withAppearanceEnabled(true)
+				.withCsCrosshairEnabled(false)
+				.withStyle(CsCrosshairStyle.STYLE_4_STATIC)
+				.withThickness(8.0)
+				.withGap(32.0)
+				.withTStyle(false)
+				.withCsCenterDot(false)
+				.withOutline(true)
+				.withVanillaDynamicSpread(true)
+				.withVanillaCenterDot(false)
+				.withBlockTargetFrame(true)
+				.withFullSizeFrame(false)
+				.withFrameWidth(1.5F)
+				.withActionMarker(true)
+				.withActionMarkerDuration(0.5)
+				.withCounterStopSoundEnabled(true)
+				.withCounterStopSoundVolume(0.25)
+				.toConfig();
+
+		assertTrue(changed.appearanceEnabled());
+		assertFalse(changed.csCrosshairEnabled());
+		assertEquals(CsCrosshairStyle.STYLE_4_STATIC, changed.csCrosshair().style());
+		assertEquals(6.5, changed.csCrosshair().length());
+		assertEquals(8.0, changed.csCrosshair().thickness());
+		assertEquals(32.0, changed.csCrosshair().gap());
+		assertFalse(changed.csCrosshair().tStyle());
+		assertFalse(changed.csCrosshair().centerDot());
+		assertEquals(0x7F123456, changed.csCrosshair().colorArgb());
+		assertTrue(changed.csCrosshair().outline());
+		assertTrue(changed.vanillaCrosshairDynamicSpreadEnabled());
+		assertFalse(changed.centerDotEnabled());
+		assertTrue(changed.blockTargetFrameEnabled());
+		assertFalse(changed.showFullSizeFrame());
+		assertEquals(1.5F, changed.frameWidthMultiplier());
+		assertTrue(changed.actionMarkerEnabled());
+		assertEquals(0.5, changed.actionMarkerDurationSeconds());
+		assertTrue(changed.counterStopSoundEnabled());
+		assertEquals(0.25, changed.counterStopSoundVolume());
+	}
+
+	@Test
+	void resetUsesVersionTwoDefaultsWhileCancelAlwaysRestoresTheOpeningSnapshot() {
+		ClientAppearanceConfig original = nonDefaultAppearance();
+		ClientAppearanceDraft edited = ClientAppearanceDraft.from(original)
+				.withStyle(CsCrosshairStyle.STYLE_3_DYNAMIC)
+				.withLength(20.0)
+				.withCounterStopSoundVolume(0.1);
+
+		assertEquals(ClientAppearanceConfig.defaults(), edited.reset().toConfig());
+		assertEquals(2, edited.reset().toConfig().formatVersion());
+		assertEquals(original, edited.cancelledConfig());
+		assertEquals(original, edited.reset().cancelledConfig());
+	}
+
+	private static ClientAppearanceConfig nonDefaultAppearance() {
+		CsCrosshairConfig crosshair = new CsCrosshairConfig(
+				CsCrosshairStyle.STYLE_5_LEGACY,
+				6.5,
+				3.0,
+				-2.0,
+				true,
+				true,
+				2.0,
+				0x7F123456,
+				false,
+				4.0
+		);
+		return new ClientAppearanceConfig(
+				ConfigFormat.CURRENT_VERSION,
+				false,
+				true,
+				crosshair,
+				false,
+				true,
+				false,
+				true,
+				0x12345678,
+				2.5F,
+				false,
+				0.35,
+				0x01020304,
+				0x05060708,
+				false,
+				0.75
+		);
+	}
+}

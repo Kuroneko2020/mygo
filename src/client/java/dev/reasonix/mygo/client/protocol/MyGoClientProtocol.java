@@ -4,6 +4,7 @@ import dev.reasonix.mygo.MyGo;
 import dev.reasonix.mygo.client.ClientAccuracyController;
 import dev.reasonix.mygo.client.ClientSecondaryUseController;
 import dev.reasonix.mygo.client.ClientPrimaryActionController;
+import dev.reasonix.mygo.client.ClientReleaseUseController;
 import dev.reasonix.mygo.config.GameplayConfig;
 import dev.reasonix.mygo.protocol.ClientHandshakeDecision;
 import dev.reasonix.mygo.protocol.ConnectionSession;
@@ -16,6 +17,7 @@ import dev.reasonix.mygo.protocol.payload.HandshakeAckC2S;
 import dev.reasonix.mygo.protocol.payload.HandshakeHelloS2C;
 import dev.reasonix.mygo.protocol.payload.PrimaryActionResultS2C;
 import dev.reasonix.mygo.protocol.payload.PrimaryMiningEndedS2C;
+import dev.reasonix.mygo.protocol.payload.ReleaseUseResultS2C;
 import dev.reasonix.mygo.protocol.payload.SecondaryUseResultS2C;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
@@ -37,7 +39,8 @@ public final class MyGoClientProtocol {
 			ClientAimProbeState aimProbes,
 			ClientActionDispatcher actionDispatcher,
 			ClientSecondaryUseController secondaryUses,
-			ClientPrimaryActionController primaryActions
+			ClientPrimaryActionController primaryActions,
+			ClientReleaseUseController releaseUses
 	) {
 		if (registered) {
 			return;
@@ -63,6 +66,9 @@ public final class MyGoClientProtocol {
 								payload.snapshot().authorityEpoch()
 						);
 						primaryActions.clearForAuthorityBoundary(
+								payload.snapshot().authorityEpoch()
+						);
+						releaseUses.clearForAuthorityBoundary(
 								payload.snapshot().authorityEpoch()
 						);
 						if (advanced) {
@@ -107,6 +113,9 @@ public final class MyGoClientProtocol {
 						primaryActions.clearForAuthorityBoundary(
 								payload.authorityEpoch()
 						);
+						releaseUses.clearForAuthorityBoundary(
+								payload.authorityEpoch()
+						);
 						if (advanced) {
 							ClientAimProbeLog.logBoundary(
 									payload.configRevision(),
@@ -139,12 +148,17 @@ public final class MyGoClientProtocol {
 				PrimaryMiningEndedS2C.TYPE,
 				(payload, context) -> primaryActions.receive(payload)
 		);
+		ClientPlayNetworking.registerGlobalReceiver(
+				ReleaseUseResultS2C.TYPE,
+				(payload, context) -> releaseUses.receive(payload)
+		);
 		ClientConfigurationConnectionEvents.INIT.register(
 				(listener, client) -> {
 					clearSession(listener);
 					client.execute(() -> reset(
 							runtime, accuracy, serverAccuracy, aimProbes,
-							actionDispatcher, secondaryUses, primaryActions
+							actionDispatcher, secondaryUses, primaryActions,
+							releaseUses
 					));
 				}
 		);
@@ -153,7 +167,8 @@ public final class MyGoClientProtocol {
 					clearSession(listener);
 					client.execute(() -> reset(
 							runtime, accuracy, serverAccuracy, aimProbes,
-							actionDispatcher, secondaryUses, primaryActions
+							actionDispatcher, secondaryUses, primaryActions,
+							releaseUses
 					));
 				}
 		);
@@ -163,6 +178,7 @@ public final class MyGoClientProtocol {
 			actionDispatcher.resetForSession();
 			secondaryUses.resetForSession();
 			primaryActions.resetForSession();
+			releaseUses.resetForSession();
 			ConnectionSession session = ((PacketContextProvider) listener)
 					.getPacketContext()
 					.get(MyGoProtocol.SESSION_KEY);
@@ -170,6 +186,7 @@ public final class MyGoClientProtocol {
 				runtime.activate(session);
 				secondaryUses.clearForAuthorityBoundary(session.authorityEpoch());
 				primaryActions.clearForAuthorityBoundary(session.authorityEpoch());
+				releaseUses.clearForAuthorityBoundary(session.authorityEpoch());
 				if (session.mode() == dev.reasonix.mygo.protocol.RuntimeMode.FULL) {
 					accuracy.resetForSession(session.gameplayConfig().accuracy());
 				} else {
@@ -184,7 +201,8 @@ public final class MyGoClientProtocol {
 			} else {
 				reset(
 						runtime, accuracy, serverAccuracy, aimProbes,
-						actionDispatcher, secondaryUses, primaryActions
+						actionDispatcher, secondaryUses, primaryActions,
+						releaseUses
 				);
 				MyGo.LOGGER.info("MyGO runtime mode {}", runtime.snapshot().mode());
 			}
@@ -194,7 +212,8 @@ public final class MyGoClientProtocol {
 					clearSession(listener);
 					client.execute(() -> reset(
 							runtime, accuracy, serverAccuracy, aimProbes,
-							actionDispatcher, secondaryUses, primaryActions
+							actionDispatcher, secondaryUses, primaryActions,
+							releaseUses
 					));
 				}
 		);
@@ -233,7 +252,8 @@ public final class MyGoClientProtocol {
 			ClientAimProbeState aimProbes,
 			ClientActionDispatcher actionDispatcher,
 			ClientSecondaryUseController secondaryUses,
-			ClientPrimaryActionController primaryActions
+			ClientPrimaryActionController primaryActions,
+			ClientReleaseUseController releaseUses
 	) {
 		runtime.resetToFallback();
 		accuracy.resetForSession(GameplayConfig.defaults().accuracy());
@@ -242,6 +262,7 @@ public final class MyGoClientProtocol {
 		actionDispatcher.resetForSession();
 		secondaryUses.resetForSession();
 		primaryActions.resetForSession();
+		releaseUses.resetForSession();
 	}
 
 	private static void clearSession(Object packetListener) {

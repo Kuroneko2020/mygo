@@ -9,6 +9,7 @@ import dev.reasonix.mygo.protocol.payload.AccuracySnapshotS2C;
 import dev.reasonix.mygo.protocol.payload.AuthorityBoundaryS2C;
 import dev.reasonix.mygo.protocol.payload.PrimaryActionResultS2C;
 import dev.reasonix.mygo.protocol.payload.PrimaryMiningEndedS2C;
+import dev.reasonix.mygo.protocol.payload.ReleaseUseResultS2C;
 import dev.reasonix.mygo.protocol.payload.SecondaryUseResultS2C;
 import dev.reasonix.mygo.support.EntitySupportClassifier;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
@@ -85,7 +86,8 @@ public final class MyGoServerAccuracyRuntime {
 				&& ServerPlayNetworking.canSend(player, AuthorityBoundaryS2C.TYPE)
 				&& ServerPlayNetworking.canSend(player, SecondaryUseResultS2C.TYPE)
 				&& ServerPlayNetworking.canSend(player, PrimaryActionResultS2C.TYPE)
-				&& ServerPlayNetworking.canSend(player, PrimaryMiningEndedS2C.TYPE);
+				&& ServerPlayNetworking.canSend(player, PrimaryMiningEndedS2C.TYPE)
+				&& ServerPlayNetworking.canSend(player, ReleaseUseResultS2C.TYPE);
 		if (!available) {
 			listener.disconnect(net.minecraft.network.chat.Component.literal(
 					"MyGO gameplay requires all negotiated play channels."
@@ -142,6 +144,7 @@ public final class MyGoServerAccuracyRuntime {
 		});
 		if (session.authorityEpoch() != authorityEpochBeforeSample) {
 			MyGoServerPrimaryActionRuntime.invalidateForAuthorityBoundary(listener);
+			MyGoServerReleaseUseRuntime.clear(listener);
 			sendAuthorityBoundary(player, session);
 			MyGo.LOGGER.debug(
 						"Invalidated MyGO authority for {} after sample discontinuity (epoch {})",
@@ -193,6 +196,7 @@ public final class MyGoServerAccuracyRuntime {
 
 	private static void clear(ServerGamePacketListenerImpl listener) {
 		PacketContext context = packetContext(listener);
+		MyGoServerReleaseUseRuntime.clear(listener);
 		context.set(MyGoProtocol.ACCURACY_SESSION_KEY, null);
 		context.set(MyGoProtocol.AIM_PROBE_SESSION_KEY, null);
 		context.set(MyGoProtocol.SESSION_KEY, null);
@@ -208,6 +212,7 @@ public final class MyGoServerAccuracyRuntime {
 			String reason
 	) {
 		MyGoServerPrimaryActionRuntime.invalidateForAuthorityBoundary(listener);
+		MyGoServerReleaseUseRuntime.clear(listener);
 		ServerAccuracySession session = packetContext(listener).get(
 				MyGoProtocol.ACCURACY_SESSION_KEY
 		);

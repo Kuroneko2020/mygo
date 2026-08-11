@@ -9,6 +9,8 @@ import dev.reasonix.mygo.protocol.payload.HandshakeHelloS2C;
 import dev.reasonix.mygo.protocol.payload.PrimaryActionAttemptC2S;
 import dev.reasonix.mygo.protocol.payload.PrimaryActionResultS2C;
 import dev.reasonix.mygo.protocol.payload.PrimaryMiningEndedS2C;
+import dev.reasonix.mygo.protocol.payload.ReleaseUseAttemptC2S;
+import dev.reasonix.mygo.protocol.payload.ReleaseUseResultS2C;
 import dev.reasonix.mygo.protocol.payload.SecondaryUseAttemptC2S;
 import dev.reasonix.mygo.protocol.payload.SecondaryUseResultS2C;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -67,6 +69,14 @@ public final class MyGoPayloadTypes {
 		PayloadTypeRegistry.clientboundPlay().register(
 				PrimaryMiningEndedS2C.TYPE,
 				PrimaryMiningEndedS2C.CODEC
+		);
+		PayloadTypeRegistry.serverboundPlay().register(
+				ReleaseUseAttemptC2S.TYPE,
+				ReleaseUseAttemptC2S.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+				ReleaseUseResultS2C.TYPE,
+				ReleaseUseResultS2C.CODEC
 		);
 		registered = true;
 	}

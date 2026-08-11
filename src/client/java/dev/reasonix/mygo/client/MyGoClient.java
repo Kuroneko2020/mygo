@@ -78,7 +78,8 @@ public final class MyGoClient implements ClientModInitializer {
 				aimProbes,
 				actionDispatcher,
 				secondaryUseController,
-				primaryActionController
+				primaryActionController,
+				releaseUseController
 		);
 		ClientTickEvents.END_CLIENT_TICK.register(accuracy::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(client -> {

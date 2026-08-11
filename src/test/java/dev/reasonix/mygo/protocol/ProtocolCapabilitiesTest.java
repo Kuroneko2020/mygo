@@ -92,6 +92,22 @@ class ProtocolCapabilitiesTest {
 	}
 
 	@Test
+	void stage9AddsExactBowReleaseAsARequiredCapabilityWithoutProjectileUse() {
+		ProtocolCapabilities advertised = ProtocolCapabilities.STAGE9_BOW;
+		ProtocolCapabilities required = ProtocolCapabilities.STAGE9_REQUIRED;
+
+		assertTrue(advertised.containsAll(ProtocolCapabilities.STAGE8_PRIMARY));
+		assertTrue(required.containsAll(ProtocolCapabilities.STAGE8_REQUIRED));
+		assertTrue(advertised.containsAll(required));
+		assertTrue(advertised.supports(ActionCapability.RELEASE_USE));
+		assertTrue(required.supports(ActionCapability.RELEASE_USE));
+		assertFalse(advertised.supports(ActionCapability.PROJECTILE_USE));
+		assertFalse(required.supports(ActionCapability.PROJECTILE_USE));
+		assertFalse(required.supports(ActionCapability.HIDDEN_RAY_DIAGNOSTIC));
+		assertFalse(required.supports(ActionCapability.COUNTER_STOP_SOUND));
+	}
+
+	@Test
 	void containsEveryRequiredBitIncludingUnknownFutureBits() {
 		ProtocolCapabilities offered = new ProtocolCapabilities(
 				ActionCapability.TARGET_REGION_PREVIEW.mask() | (1L << 40)

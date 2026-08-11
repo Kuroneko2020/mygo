@@ -44,6 +44,27 @@ public record ProtocolCapabilities(long bits) {
 			ActionCapability.ACTION_AUTHORITY_SYNC,
 			ActionCapability.MINING_PIPELINE
 	);
+	public static final ProtocolCapabilities STAGE9_BOW = of(
+			ActionCapability.TARGET_REGION_PREVIEW,
+			ActionCapability.SECONDARY_USE,
+			ActionCapability.PRIMARY_ATTACK,
+			ActionCapability.MINING,
+			ActionCapability.RELEASE_USE,
+			ActionCapability.ACTION_MARKER,
+			ActionCapability.HIDDEN_RAY_DIAGNOSTIC,
+			ActionCapability.ACTION_AUTHORITY_SYNC,
+			ActionCapability.MINING_PIPELINE
+	);
+	public static final ProtocolCapabilities STAGE9_REQUIRED = of(
+			ActionCapability.TARGET_REGION_PREVIEW,
+			ActionCapability.SECONDARY_USE,
+			ActionCapability.PRIMARY_ATTACK,
+			ActionCapability.MINING,
+			ActionCapability.RELEASE_USE,
+			ActionCapability.ACTION_MARKER,
+			ActionCapability.ACTION_AUTHORITY_SYNC,
+			ActionCapability.MINING_PIPELINE
+	);
 
 	public static ProtocolCapabilities of(ActionCapability... capabilities) {
 		Objects.requireNonNull(capabilities, "capabilities");

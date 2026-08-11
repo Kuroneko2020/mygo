@@ -20,13 +20,13 @@ class MyGoHandshakeTest {
 		GameplayConfig gameplay = GameplayConfig.defaults();
 		HandshakeHelloS2C hello = hello(
 				gameplay,
-				ProtocolCapabilities.STAGE8_PRIMARY,
-				ProtocolCapabilities.STAGE8_REQUIRED
+				ProtocolCapabilities.STAGE9_BOW,
+				ProtocolCapabilities.STAGE9_REQUIRED
 		);
 
 		ClientHandshakeDecision decision = MyGoHandshake.validateHello(
 				hello,
-				ProtocolCapabilities.STAGE8_PRIMARY
+				ProtocolCapabilities.STAGE9_BOW
 		);
 
 		assertEquals(HandshakeResultCode.ACCEPTED, decision.result());
@@ -120,8 +120,8 @@ class MyGoHandshakeTest {
 		GameplayConfig gameplay = GameplayConfig.defaults();
 		HandshakeHelloS2C valid = hello(
 				gameplay,
-				ProtocolCapabilities.STAGE8_PRIMARY,
-				ProtocolCapabilities.STAGE8_REQUIRED
+				ProtocolCapabilities.STAGE9_BOW,
+				ProtocolCapabilities.STAGE9_REQUIRED
 		);
 		HandshakeHelloS2C wrongMajor = new HandshakeHelloS2C(
 				MyGoProtocol.PROTOCOL_MAJOR + 1,
@@ -152,7 +152,7 @@ class MyGoHandshakeTest {
 				HandshakeResultCode.ACCEPTED,
 				MyGoHandshake.validateHello(
 						futureMinor,
-						ProtocolCapabilities.STAGE8_PRIMARY
+						ProtocolCapabilities.STAGE9_BOW
 				).result()
 		);
 		HandshakeHelloS2C negativeMinor = new HandshakeHelloS2C(
@@ -189,7 +189,7 @@ class MyGoHandshakeTest {
 				HandshakeResultCode.INVALID_GAMEPLAY_CONFIG,
 				MyGoHandshake.validateHello(
 						invalidConfig,
-						ProtocolCapabilities.STAGE8_PRIMARY
+						ProtocolCapabilities.STAGE9_BOW
 				).result()
 		);
 	}
@@ -281,12 +281,12 @@ class MyGoHandshakeTest {
 	}
 
 	@Test
-	void stage8RejectsAClientThatOnlyKnowsThePrePipelineWire() {
-		assertEquals(1, MyGoProtocol.PROTOCOL_MINOR);
-		HandshakeHelloS2C stage8Hello = hello(
+	void stage9RejectsAClientThatOnlyKnowsThePrePipelineWire() {
+		assertEquals(2, MyGoProtocol.PROTOCOL_MINOR);
+		HandshakeHelloS2C stage9Hello = hello(
 				GameplayConfig.defaults(),
-				ProtocolCapabilities.STAGE8_PRIMARY,
-				ProtocolCapabilities.STAGE8_REQUIRED
+				ProtocolCapabilities.STAGE9_BOW,
+				ProtocolCapabilities.STAGE9_REQUIRED
 		);
 		ProtocolCapabilities oldClient = ProtocolCapabilities.of(
 				ActionCapability.TARGET_REGION_PREVIEW,
@@ -300,15 +300,54 @@ class MyGoHandshakeTest {
 
 		assertEquals(
 				HandshakeResultCode.REQUIRED_CAPABILITY_MISSING,
-				MyGoHandshake.validateHello(stage8Hello, oldClient).result()
+				MyGoHandshake.validateHello(stage9Hello, oldClient).result()
 		);
 		assertEquals(
 				HandshakeResultCode.ACCEPTED,
 				MyGoHandshake.validateHello(
-						stage8Hello,
-						ProtocolCapabilities.STAGE8_PRIMARY
+						stage9Hello,
+						ProtocolCapabilities.STAGE9_BOW
 				).result()
 		);
+	}
+
+	@Test
+	void stage9RejectsGameplayEnabledStage8ServerAndStage8Client() {
+		HandshakeHelloS2C oldServerHello = helloAtMinor(
+				GameplayConfig.defaults(),
+				1,
+				ProtocolCapabilities.STAGE8_PRIMARY,
+				ProtocolCapabilities.STAGE8_REQUIRED
+		);
+		assertEquals(
+				HandshakeResultCode.REQUIRED_CAPABILITY_MISSING,
+				MyGoHandshake.validateHello(
+						oldServerHello,
+						ProtocolCapabilities.STAGE9_BOW
+				).result()
+		);
+
+		HandshakeHelloS2C stage9Hello = hello(
+				GameplayConfig.defaults(),
+				ProtocolCapabilities.STAGE9_BOW,
+				ProtocolCapabilities.STAGE9_REQUIRED
+		);
+		ConnectionSession pending = MyGoHandshake.pendingServerSession(
+				stage9Hello,
+				GameplayConfig.defaults()
+		);
+		HandshakeAckC2S oldClientAck = ack(
+				ProtocolCapabilities.STAGE8_PRIMARY,
+				SEED,
+				REVISION,
+				HandshakeResultCode.ACCEPTED
+		);
+		assertFalse(MyGoHandshake.validateAck(
+				pending,
+				ProtocolCapabilities.STAGE9_REQUIRED,
+				ProtocolCapabilities.STAGE9_BOW,
+				oldClientAck
+		).accepted());
 	}
 
 	private static HandshakeHelloS2C hello(

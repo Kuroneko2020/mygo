@@ -134,7 +134,7 @@ public final class MyGoServerProtocol {
 
 	private static ProtocolCapabilities requiredCapabilities(GameplayConfig gameplay) {
 		return gameplay.gameplayEnabled()
-				? ProtocolCapabilities.STAGE8_REQUIRED
+				? ProtocolCapabilities.STAGE9_REQUIRED
 				: ProtocolCapabilities.NONE;
 	}
 

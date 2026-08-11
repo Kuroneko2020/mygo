@@ -6,6 +6,7 @@ import dev.reasonix.mygo.protocol.server.MyGoServerAccuracyRuntime;
 import dev.reasonix.mygo.protocol.server.MyGoServerAimProbeRuntime;
 import dev.reasonix.mygo.protocol.server.MyGoServerProtocol;
 import dev.reasonix.mygo.protocol.server.MyGoServerPrimaryActionRuntime;
+import dev.reasonix.mygo.protocol.server.MyGoServerReleaseUseRuntime;
 import dev.reasonix.mygo.protocol.server.MyGoServerSecondaryUseRuntime;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -26,6 +27,7 @@ public final class MyGo implements ModInitializer {
 		MyGoServerAimProbeRuntime.register();
 		MyGoServerSecondaryUseRuntime.register();
 		MyGoServerPrimaryActionRuntime.register();
+		MyGoServerReleaseUseRuntime.register();
 		LOGGER.info("MyGO initialized");
 	}
 

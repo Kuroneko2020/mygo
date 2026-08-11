@@ -69,7 +69,7 @@ public final class MyGoHandshake {
 
 		ProtocolCapabilities negotiated = serverCapabilities.intersect(clientCapabilities);
 		if (gameplay.gameplayEnabled()
-				&& !negotiated.containsAll(ProtocolCapabilities.STAGE8_REQUIRED)) {
+				&& !negotiated.containsAll(ProtocolCapabilities.STAGE9_REQUIRED)) {
 			return ClientHandshakeDecision.rejected(
 					HandshakeResultCode.REQUIRED_CAPABILITY_MISSING,
 					"full gameplay requires the current action capability bundle"

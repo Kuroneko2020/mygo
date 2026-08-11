@@ -45,6 +45,17 @@
 - 最终玩法 JAR 为 `482,718` 字节，SHA-256 `2AB26F4FD8DD4B7F2784EBE766902E1A534051D6A3B4F847505176ED3FB40915`。安装前确认只有无窗口 Gradle daemon，游戏/启动器相关进程为 0；旧阶段 8 JAR 已按原哈希归档，新候选已安装且构建/安装哈希一致。Codex 没有启动游戏。
 - 当前玩家证据层级为“核心连续挖掘简测通过”；完整阶段 8E 实机验收和日志对账仍未完成。
 
+### 公开 GitHub 基线
+
+- 2026-08-11 已创建公开仓库 [`Kuroneko2020/mygo`](https://github.com/Kuroneko2020/mygo)，默认分支为 `main`；创建时没有让 GitHub 生成额外 README、LICENSE 或模板文件。
+- 第一份公开 MyGO 源码提交为 `00bb58e73ea5dd6b2d5c104754185fd5492cd03c`（`feat: publish MyGO Stage 8E`）。公开内容包含源码、资源、Gradle wrapper、自动测试、动作/网络研究及仓库内过程文档。
+- 发布前将本机测试实例统一写成 `<MYGO_TEST_INSTANCE>`，将历史归档改为相对路径；文本和可达历史未发现令牌、私钥、密码、邮箱、玩家 UUID 或 IP。
+- `/logs/` 已加入 `.gitignore`；本地日志没有删除，但与 `.gradle/`、`build/`、`run/` 一样未进入公开提交。公开提交也不包含玩法 JAR 或本地游戏文件。
+- 提交前本地 `clean build` 再次通过：61 个套件、309/309 项测试，`0 failures / 0 errors / 0 skipped`；玩法 JAR 仍为 `482,718` 字节，SHA-256 仍为 `2AB26F4FD8DD4B7F2784EBE766902E1A534051D6A3B4F847505176ED3FB40915`。
+- 首次 GitHub Actions `build` 已成功完成：wrapper validation、Microsoft Java 25、Linux `./gradlew build` 与构建产物上传步骤均通过；运行记录为 <https://github.com/Kuroneko2020/mygo/actions/runs/31480352970>。
+- 公开可读不等于授予开源许可证：当前 HEAD 删除了 Fabric 模板的旧 `LICENSE`，并在 README / `fabric.mod.json` 中声明 `All Rights Reserved`。若以后选择正式开源许可证，必须另行明确更新。
+- 完整玩法规格 `MYGO_DESIGN_SPEC.md` 仍按本地项目约定保存在 Git 仓库的兄弟路径，未包含在第一份公开源码提交；仓库内文档中的 `../MYGO_DESIGN_SPEC.md` 仅在完整本地项目布局中有效。公开源码、公开 CI、测试实例安装和玩家实机验收继续作为四种独立证据记录。
+
 ## 已完成
 
 ### 规格

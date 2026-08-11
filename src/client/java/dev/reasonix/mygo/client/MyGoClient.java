@@ -6,6 +6,7 @@ import dev.reasonix.mygo.client.protocol.ClientRuntimeState;
 import dev.reasonix.mygo.client.protocol.ClientActionDispatcher;
 import dev.reasonix.mygo.client.protocol.ClientAimProbeState;
 import dev.reasonix.mygo.client.protocol.ClientPrimaryActionState;
+import dev.reasonix.mygo.client.protocol.ClientReleaseUseState;
 import dev.reasonix.mygo.client.protocol.ClientSecondaryUseState;
 import dev.reasonix.mygo.client.protocol.ClientServerAccuracyState;
 import dev.reasonix.mygo.client.protocol.MyGoClientProtocol;
@@ -14,6 +15,7 @@ import dev.reasonix.mygo.client.feedback.ClientActionFeedbackState;
 import dev.reasonix.mygo.client.feedback.ClientCrosshairPulseState;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.world.entity.player.Player;
 
 public final class MyGoClient implements ClientModInitializer {
 	private static ClientConfigManager configManager;
@@ -21,6 +23,7 @@ public final class MyGoClient implements ClientModInitializer {
 	private static ClientAimProbeController aimProbeController;
 	private static ClientSecondaryUseController secondaryUseController;
 	private static ClientPrimaryActionController primaryActionController;
+	private static ClientReleaseUseController releaseUseController;
 	private static ClientActionDispatcher actionDispatcher;
 
 	@Override
@@ -35,6 +38,7 @@ public final class MyGoClient implements ClientModInitializer {
 		ClientAimProbeState aimProbes = new ClientAimProbeState();
 		ClientSecondaryUseState secondaryUses = new ClientSecondaryUseState();
 		ClientPrimaryActionState primaryActions = new ClientPrimaryActionState();
+		ClientReleaseUseState releaseUses = new ClientReleaseUseState();
 		ClientActionFeedbackState actionFeedback = new ClientActionFeedbackState();
 		ClientCrosshairPulseState crosshairPulse = new ClientCrosshairPulseState();
 		actionDispatcher = new ClientActionDispatcher();
@@ -56,6 +60,13 @@ public final class MyGoClient implements ClientModInitializer {
 				runtime,
 				serverAccuracy,
 				primaryActions,
+				feedbackController,
+				actionDispatcher
+		);
+		releaseUseController = new ClientReleaseUseController(
+				runtime,
+				serverAccuracy,
+				releaseUses,
 				feedbackController,
 				actionDispatcher
 		);
@@ -107,6 +118,12 @@ public final class MyGoClient implements ClientModInitializer {
 	public static boolean routePrimaryContinue(boolean down) {
 		ClientPrimaryActionController controller = primaryActionController;
 		return controller != null && controller.routeContinuation(down);
+	}
+
+	/** Called by the cancellable exact-vanilla-bow release boundary mixin. */
+	public static boolean routeReleaseUse(Player player) {
+		ClientReleaseUseController controller = releaseUseController;
+		return controller != null && controller.route(player);
 	}
 
 	static ClientConfigManager configManager() {

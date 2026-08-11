@@ -108,6 +108,25 @@ class ProtocolCapabilitiesTest {
 	}
 
 	@Test
+	void counterStopSoundIsAdvertisedButNeverRequiredByTheActionBundle() {
+		assertTrue(MyGoProtocol.SERVER_CAPABILITIES.supports(
+				ActionCapability.COUNTER_STOP_SOUND
+		));
+		assertTrue(MyGoProtocol.CLIENT_CAPABILITIES.supports(
+				ActionCapability.COUNTER_STOP_SOUND
+		));
+		assertTrue(MyGoProtocol.SERVER_CAPABILITIES.containsAll(
+				ProtocolCapabilities.STAGE9_REQUIRED
+		));
+		assertTrue(MyGoProtocol.CLIENT_CAPABILITIES.containsAll(
+				ProtocolCapabilities.STAGE9_REQUIRED
+		));
+		assertFalse(ProtocolCapabilities.STAGE9_REQUIRED.supports(
+				ActionCapability.COUNTER_STOP_SOUND
+		));
+	}
+
+	@Test
 	void containsEveryRequiredBitIncludingUnknownFutureBits() {
 		ProtocolCapabilities offered = new ProtocolCapabilities(
 				ActionCapability.TARGET_REGION_PREVIEW.mask() | (1L << 40)

@@ -15,9 +15,9 @@ public final class MyGoProtocol {
 	public static final long INITIAL_ACTION_ID = 0L;
 
 	public static final ProtocolCapabilities SERVER_CAPABILITIES =
-			ProtocolCapabilities.STAGE9_BOW;
+			ProtocolCapabilities.STAGE10_COUNTER_STOP_SOUND;
 	public static final ProtocolCapabilities CLIENT_CAPABILITIES =
-			ProtocolCapabilities.STAGE9_BOW;
+			ProtocolCapabilities.STAGE10_COUNTER_STOP_SOUND;
 
 	public static final PacketContext.Key<ConnectionSession> SESSION_KEY =
 			PacketContext.key(MyGo.id("connection_session"));

@@ -3,6 +3,7 @@ package dev.reasonix.mygo;
 import dev.reasonix.mygo.config.MyGoConfigs;
 import dev.reasonix.mygo.protocol.MyGoPayloadTypes;
 import dev.reasonix.mygo.protocol.server.MyGoServerAccuracyRuntime;
+import dev.reasonix.mygo.protocol.server.MyGoServerCounterStopSoundRuntime;
 import dev.reasonix.mygo.protocol.server.MyGoServerAimProbeRuntime;
 import dev.reasonix.mygo.protocol.server.MyGoServerProtocol;
 import dev.reasonix.mygo.protocol.server.MyGoServerPrimaryActionRuntime;
@@ -24,6 +25,7 @@ public final class MyGo implements ModInitializer {
 		MyGoPayloadTypes.register();
 		MyGoServerProtocol.register();
 		MyGoServerAccuracyRuntime.register();
+		MyGoServerCounterStopSoundRuntime.register();
 		MyGoServerAimProbeRuntime.register();
 		MyGoServerSecondaryUseRuntime.register();
 		MyGoServerPrimaryActionRuntime.register();

@@ -2,6 +2,7 @@ package dev.reasonix.mygo.protocol;
 
 import dev.reasonix.mygo.protocol.payload.AccuracySnapshotS2C;
 import dev.reasonix.mygo.protocol.payload.AuthorityBoundaryS2C;
+import dev.reasonix.mygo.protocol.payload.CounterStopSuccessS2C;
 import dev.reasonix.mygo.protocol.payload.AimProbeC2S;
 import dev.reasonix.mygo.protocol.payload.AimProbeResultS2C;
 import dev.reasonix.mygo.protocol.payload.HandshakeAckC2S;
@@ -77,6 +78,10 @@ public final class MyGoPayloadTypes {
 		PayloadTypeRegistry.clientboundPlay().register(
 				ReleaseUseResultS2C.TYPE,
 				ReleaseUseResultS2C.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+				CounterStopSuccessS2C.TYPE,
+				CounterStopSuccessS2C.CODEC
 		);
 		registered = true;
 	}

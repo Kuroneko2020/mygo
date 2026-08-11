@@ -2,6 +2,7 @@ package dev.reasonix.mygo.client.protocol;
 
 import dev.reasonix.mygo.MyGo;
 import dev.reasonix.mygo.client.ClientAccuracyController;
+import dev.reasonix.mygo.client.ClientCounterStopSoundController;
 import dev.reasonix.mygo.client.ClientSecondaryUseController;
 import dev.reasonix.mygo.client.ClientPrimaryActionController;
 import dev.reasonix.mygo.client.ClientReleaseUseController;
@@ -12,6 +13,7 @@ import dev.reasonix.mygo.protocol.MyGoHandshake;
 import dev.reasonix.mygo.protocol.MyGoProtocol;
 import dev.reasonix.mygo.protocol.payload.AccuracySnapshotS2C;
 import dev.reasonix.mygo.protocol.payload.AuthorityBoundaryS2C;
+import dev.reasonix.mygo.protocol.payload.CounterStopSuccessS2C;
 import dev.reasonix.mygo.protocol.payload.AimProbeResultS2C;
 import dev.reasonix.mygo.protocol.payload.HandshakeAckC2S;
 import dev.reasonix.mygo.protocol.payload.HandshakeHelloS2C;
@@ -36,6 +38,8 @@ public final class MyGoClientProtocol {
 			ClientRuntimeState runtime,
 			ClientAccuracyController accuracy,
 			ClientServerAccuracyState serverAccuracy,
+			ClientCounterStopSoundState counterStopSounds,
+			ClientCounterStopSoundController counterStopSoundController,
 			ClientAimProbeState aimProbes,
 			ClientActionDispatcher actionDispatcher,
 			ClientSecondaryUseController secondaryUses,
@@ -60,6 +64,7 @@ public final class MyGoClientProtocol {
 								payload.snapshot().authorityEpoch()
 						);
 						accuracy.resetForAuthorityBoundary();
+						counterStopSounds.clearForAuthorityBoundary();
 						aimProbes.clearForAuthorityBoundary();
 						actionDispatcher.clearForAuthorityBoundary();
 						secondaryUses.clearForAuthorityBoundary(
@@ -105,6 +110,7 @@ public final class MyGoClientProtocol {
 							);
 						}
 						accuracy.resetForAuthorityBoundary();
+						counterStopSounds.clearForAuthorityBoundary();
 						aimProbes.clearForAuthorityBoundary();
 						actionDispatcher.clearForAuthorityBoundary();
 						secondaryUses.clearForAuthorityBoundary(
@@ -127,6 +133,13 @@ public final class MyGoClientProtocol {
 						}
 					}
 				}
+		);
+		ClientPlayNetworking.registerGlobalReceiver(
+				CounterStopSuccessS2C.TYPE,
+				(payload, context) -> counterStopSoundController.accept(
+						payload,
+						runtime.view()
+				)
 		);
 		ClientPlayNetworking.registerGlobalReceiver(
 				AimProbeResultS2C.TYPE,
@@ -156,7 +169,7 @@ public final class MyGoClientProtocol {
 				(listener, client) -> {
 					clearSession(listener);
 					client.execute(() -> reset(
-							runtime, accuracy, serverAccuracy, aimProbes,
+							runtime, accuracy, serverAccuracy, counterStopSounds, aimProbes,
 							actionDispatcher, secondaryUses, primaryActions,
 							releaseUses
 					));
@@ -166,7 +179,7 @@ public final class MyGoClientProtocol {
 				(listener, client) -> {
 					clearSession(listener);
 					client.execute(() -> reset(
-							runtime, accuracy, serverAccuracy, aimProbes,
+							runtime, accuracy, serverAccuracy, counterStopSounds, aimProbes,
 							actionDispatcher, secondaryUses, primaryActions,
 							releaseUses
 					));
@@ -174,6 +187,7 @@ public final class MyGoClientProtocol {
 		);
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
 			serverAccuracy.clear();
+			counterStopSounds.resetForSession();
 			aimProbes.resetForSession();
 			actionDispatcher.resetForSession();
 			secondaryUses.resetForSession();
@@ -200,7 +214,7 @@ public final class MyGoClientProtocol {
 				);
 			} else {
 				reset(
-						runtime, accuracy, serverAccuracy, aimProbes,
+						runtime, accuracy, serverAccuracy, counterStopSounds, aimProbes,
 						actionDispatcher, secondaryUses, primaryActions,
 						releaseUses
 				);
@@ -211,7 +225,7 @@ public final class MyGoClientProtocol {
 				(listener, client) -> {
 					clearSession(listener);
 					client.execute(() -> reset(
-							runtime, accuracy, serverAccuracy, aimProbes,
+							runtime, accuracy, serverAccuracy, counterStopSounds, aimProbes,
 							actionDispatcher, secondaryUses, primaryActions,
 							releaseUses
 					));
@@ -249,6 +263,7 @@ public final class MyGoClientProtocol {
 			ClientRuntimeState runtime,
 			ClientAccuracyController accuracy,
 			ClientServerAccuracyState serverAccuracy,
+			ClientCounterStopSoundState counterStopSounds,
 			ClientAimProbeState aimProbes,
 			ClientActionDispatcher actionDispatcher,
 			ClientSecondaryUseController secondaryUses,
@@ -258,6 +273,7 @@ public final class MyGoClientProtocol {
 		runtime.resetToFallback();
 		accuracy.resetForSession(GameplayConfig.defaults().accuracy());
 		serverAccuracy.clear();
+		counterStopSounds.resetForSession();
 		aimProbes.resetForSession();
 		actionDispatcher.resetForSession();
 		secondaryUses.resetForSession();

@@ -65,6 +65,8 @@ public record ProtocolCapabilities(long bits) {
 			ActionCapability.ACTION_AUTHORITY_SYNC,
 			ActionCapability.MINING_PIPELINE
 	);
+	public static final ProtocolCapabilities STAGE10_COUNTER_STOP_SOUND =
+			STAGE9_BOW.with(ActionCapability.COUNTER_STOP_SOUND);
 
 	public static ProtocolCapabilities of(ActionCapability... capabilities) {
 		Objects.requireNonNull(capabilities, "capabilities");

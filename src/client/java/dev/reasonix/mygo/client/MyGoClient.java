@@ -3,6 +3,7 @@ package dev.reasonix.mygo.client;
 import dev.reasonix.mygo.config.ClientAppearanceConfig;
 import dev.reasonix.mygo.config.GameplayConfig;
 import dev.reasonix.mygo.client.protocol.ClientRuntimeState;
+import dev.reasonix.mygo.client.protocol.ClientCounterStopSoundState;
 import dev.reasonix.mygo.client.protocol.ClientActionDispatcher;
 import dev.reasonix.mygo.client.protocol.ClientAimProbeState;
 import dev.reasonix.mygo.client.protocol.ClientPrimaryActionState;
@@ -35,6 +36,9 @@ public final class MyGoClient implements ClientModInitializer {
 				GameplayConfig.defaults().accuracy()
 		);
 		ClientServerAccuracyState serverAccuracy = new ClientServerAccuracyState();
+		ClientCounterStopSoundState counterStopSounds = new ClientCounterStopSoundState();
+		ClientCounterStopSoundController counterStopSoundController =
+				ClientCounterStopSoundController.minecraft(counterStopSounds);
 		ClientAimProbeState aimProbes = new ClientAimProbeState();
 		ClientSecondaryUseState secondaryUses = new ClientSecondaryUseState();
 		ClientPrimaryActionState primaryActions = new ClientPrimaryActionState();
@@ -75,6 +79,8 @@ public final class MyGoClient implements ClientModInitializer {
 				runtime,
 				accuracy,
 				serverAccuracy,
+				counterStopSounds,
+				counterStopSoundController,
 				aimProbes,
 				actionDispatcher,
 				secondaryUseController,

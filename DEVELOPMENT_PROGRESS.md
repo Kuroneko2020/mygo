@@ -59,7 +59,7 @@
 - 旧`latest.log`显示会话进入`FULL`、`revision=1`、`caps=0x7ef`，并且没有release警告、异常或堆栈；但测试时F3关闭，所以没有`MYGO_RELEASE SENT/RESULT`。该日志不能区分客户端未发送、服务端拒绝/未执行或结果未回传，也不能证明旧release事务正确。
 - 源码修复候选恢复了原版的关键事务顺序：release进入共享`END_CLIENT_TICK` FIFO后，在队首重新确认同一hand与同一`ItemStack`身份/组件；只有自定义release attempt的`send`成功返回，才调用一次本地release。最新服务器快照暂缺时不结束本地拉弓，下一客户端tick重新尝试。
 - 修复源码提交为`a6c3fa8cf157bded178d699bc0f68e7876812bc8`。release相关11个套件/61项测试和全量83个套件/460项测试均通过，`compileJava`与`compileClientJava`成功；独立复审结论为READY。
-- 修复提交后的干净构建成功：83个套件/460项全绿；玩法JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`。旧故障包归档到`../旧版/2026-08-12--Stage9B首轮弓无法出箭版-BD41EA16/`，新包安装哈希与构建一致、活动MyGO JAR为1个；安装前Minecraft/PCL2进程为0，Codex没有启动游戏。F3日志与玩家复验仍待完成，在此之前不得写成“原版弓已修复”。
+- 修复提交后的干净构建成功：83个套件/460项全绿；玩法JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`。旧故障包归档到`../旧版/2026-08-12--Stage9B首轮弓无法出箭版-BD41EA16/`，新包安装哈希与构建一致、活动MyGO JAR为1个；安装前Minecraft/PCL2进程为0，Codex没有启动游戏。修复与安装文档公开提交为`be605c54c4496d655153a43ed9da672898e1be2c`，已推送到`main`，GitHub Actions [`build`](https://github.com/Kuroneko2020/mygo/actions/runs/31586704462)成功。F3日志与玩家复验仍待完成，在此之前不得写成“原版弓已修复”。
 
 ## 2026-08-11：Stage 9A 隐藏瞄准动作上下文（纯核心）
 

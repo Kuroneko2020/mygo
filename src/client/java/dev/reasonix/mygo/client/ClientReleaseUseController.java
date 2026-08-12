@@ -17,7 +17,9 @@ import dev.reasonix.mygo.protocol.payload.ReleaseUseAttemptC2S;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseResultS2C;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -79,15 +81,7 @@ public final class ClientReleaseUseController {
 	boolean route(ReleaseActor actor) {
 		ReleaseActor checkedActor = Objects.requireNonNull(actor, "actor");
 		ClientRuntimeState.Snapshot active = runtime.snapshot();
-		if (checkedActor.spectator()
-				|| !ReleaseUsePolicy.shouldTakeOverShape(
-						checkedActor.itemClass(),
-						checkedActor.usingItem(),
-						active.mode(),
-						active.authorityReady(),
-						active.fullCapability(ActionCapability.RELEASE_USE),
-						active.fullCapability(ActionCapability.ACTION_AUTHORITY_SYNC)
-				)) {
+		if (!takeoverEligible(checkedActor, active)) {
 			return false;
 		}
 		if (!transport.canSend()) {
@@ -96,24 +90,23 @@ public final class ClientReleaseUseController {
 
 		PendingRelease release = new PendingRelease(
 				checkedActor.yaw(),
-				checkedActor.pitch()
+				checkedActor.pitch(),
+				checkedActor.useFingerprint()
 		);
-		if (!dispatcher.enqueue(() -> flushOne(release))) {
+		if (!dispatcher.enqueue(() -> flushOne(release, checkedActor))) {
 			return false;
 		}
-		checkedActor.releaseLocally();
 		return true;
 	}
 
-	private void flushOne(PendingRelease release) {
+	private void flushOne(PendingRelease release, ReleaseActor actor) {
 		AimToken token = null;
 		ReleaseUseAttemptC2S request = null;
 		boolean sendReturned = false;
 		try {
 			ClientRuntimeState.Snapshot active = runtime.snapshot();
-			if (!active.authorityReady()
-					|| !active.fullCapability(ActionCapability.RELEASE_USE)
-					|| !active.fullCapability(ActionCapability.ACTION_AUTHORITY_SYNC)
+			if (!takeoverEligible(actor, active)
+					|| !actor.stillMatches(release.useFingerprint())
 					|| !transport.canSend()) {
 				return;
 			}
@@ -140,6 +133,7 @@ public final class ClientReleaseUseController {
 			actions.remember(request);
 			transport.send(request);
 			sendReturned = true;
+			actor.releaseLocally();
 			runtime.commitReservedAction(token);
 			if (debugEnabled.getAsBoolean()) {
 				ClientReleaseUseLog.logSent(request, snapshot);
@@ -161,12 +155,28 @@ public final class ClientReleaseUseController {
 		}
 	}
 
+	private static boolean takeoverEligible(
+			ReleaseActor actor,
+			ClientRuntimeState.Snapshot active
+	) {
+		return !actor.spectator()
+				&& ReleaseUsePolicy.shouldTakeOverShape(
+						actor.itemClass(),
+						actor.usingItem(),
+						active.mode(),
+						active.authorityReady(),
+						active.fullCapability(ActionCapability.RELEASE_USE),
+						active.fullCapability(ActionCapability.ACTION_AUTHORITY_SYNC)
+				);
+	}
+
 	public void receive(ReleaseUseResultS2C result) {
 		try {
 			if (!actions.accept(result, runtime.snapshot())) {
 				return;
 			}
-			if (debugEnabled.getAsBoolean()) {
+			if (debugEnabled.getAsBoolean()
+					|| result.outcome() != ReleaseUseOutcome.FIRED) {
 				ClientReleaseUseLog.logResult(result);
 			}
 			if (result.outcome() == ReleaseUseOutcome.FIRED) {
@@ -210,7 +220,14 @@ public final class ClientReleaseUseController {
 
 		float pitch();
 
+		UseFingerprint useFingerprint();
+
+		boolean stillMatches(UseFingerprint fingerprint);
+
 		void releaseLocally();
+	}
+
+	interface UseFingerprint {
 	}
 
 	interface Transport {
@@ -219,7 +236,11 @@ public final class ClientReleaseUseController {
 		void send(ReleaseUseAttemptC2S request);
 	}
 
-	private record PendingRelease(float yaw, float pitch) {
+	private record PendingRelease(
+			float yaw,
+			float pitch,
+			UseFingerprint useFingerprint
+	) {
 		private PendingRelease {
 			if (!Float.isFinite(yaw)) {
 				throw new IllegalArgumentException("yaw must be finite");
@@ -227,7 +248,49 @@ public final class ClientReleaseUseController {
 			if (!Float.isFinite(pitch) || pitch < -90.0F || pitch > 90.0F) {
 				throw new IllegalArgumentException("pitch must be within [-90, 90]");
 			}
+			Objects.requireNonNull(useFingerprint, "useFingerprint");
 		}
+	}
+
+	private record PlayerUseFingerprint(
+			InteractionHand hand,
+			ItemStack identity,
+			ItemStack stack
+	) implements UseFingerprint {
+		private PlayerUseFingerprint {
+			Objects.requireNonNull(hand, "hand");
+			Objects.requireNonNull(identity, "identity");
+			stack = Objects.requireNonNull(stack, "stack").copy();
+		}
+	}
+
+	static UseFingerprint fingerprint(InteractionHand hand, ItemStack stack) {
+		return new PlayerUseFingerprint(hand, stack, stack);
+	}
+
+	static boolean matchesFingerprint(
+			UseFingerprint fingerprint,
+			InteractionHand hand,
+			ItemStack stack
+	) {
+		return fingerprint instanceof PlayerUseFingerprint expected
+				&& sameUseIdentity(
+						expected.hand(), expected.identity(),
+						hand, stack,
+						ItemStack.isSameItemSameComponents(stack, expected.stack())
+				);
+	}
+
+	static boolean sameUseIdentity(
+			InteractionHand expectedHand,
+			Object expectedStack,
+			InteractionHand currentHand,
+			Object currentStack,
+			boolean sameComponents
+	) {
+		return expectedHand == currentHand
+				&& expectedStack == currentStack
+				&& sameComponents;
 	}
 
 	private record PlayerReleaseActor(Player player) implements ReleaseActor {
@@ -258,6 +321,23 @@ public final class ClientReleaseUseController {
 		@Override
 		public float pitch() {
 			return player.getXRot();
+		}
+
+		@Override
+		public UseFingerprint useFingerprint() {
+			return fingerprint(
+					player.getUsedItemHand(),
+					player.getUseItem()
+			);
+		}
+
+		@Override
+		public boolean stillMatches(UseFingerprint fingerprint) {
+			return matchesFingerprint(
+					fingerprint,
+					player.getUsedItemHand(),
+					player.getUseItem()
+			);
 		}
 
 		@Override

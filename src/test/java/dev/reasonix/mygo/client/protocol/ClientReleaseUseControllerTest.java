@@ -22,6 +22,7 @@ import dev.reasonix.mygo.protocol.SupportKind;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseAttemptC2S;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseResultS2C;
 import net.minecraft.world.item.BowItem;
+import net.minecraft.world.InteractionHand;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -32,6 +33,29 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientReleaseUseControllerTest {
+	@Test
+	void productionIdentityGateRejectsAnotherOtherwiseIdenticalBowStack() {
+		Object firstBow = new Object();
+		Object secondBow = new Object();
+
+		assertTrue(ClientReleaseUseController.sameUseIdentity(
+				InteractionHand.MAIN_HAND, firstBow,
+				InteractionHand.MAIN_HAND, firstBow, true
+		));
+		assertFalse(ClientReleaseUseController.sameUseIdentity(
+				InteractionHand.MAIN_HAND, firstBow,
+				InteractionHand.MAIN_HAND, secondBow, true
+		));
+		assertFalse(ClientReleaseUseController.sameUseIdentity(
+				InteractionHand.MAIN_HAND, firstBow,
+				InteractionHand.OFF_HAND, firstBow, true
+		));
+		assertFalse(ClientReleaseUseController.sameUseIdentity(
+				InteractionHand.MAIN_HAND, firstBow,
+				InteractionHand.MAIN_HAND, firstBow, false
+		));
+	}
+
 	@Test
 	void unavailableChannelLeavesVanillaReleaseUntouched() {
 		Harness harness = new Harness(snapshot(11L));
@@ -62,17 +86,18 @@ class ClientReleaseUseControllerTest {
 	}
 
 	@Test
-	void routeCapturesClickAnglesButFlushUsesTheLatestSnapshotAndTransactionOrder() {
+	void routeDefersLocalReleaseUntilTheAttemptHasBeenSent() {
 		Harness harness = new Harness(snapshot(11L));
 		FakeActor actor = new FakeActor(10.0F, 20.0F);
 		harness.transport.onSend = request -> {
 			harness.order.add("send");
+			assertEquals(0, actor.releaseCount);
 			assertEquals(1, harness.actions.pendingCount());
 			assertEquals(0L, harness.runtime.nextActionId());
 		};
 
 		assertTrue(harness.controller.route(actor));
-		assertEquals(1, actor.releaseCount);
+		assertEquals(0, actor.releaseCount);
 		assertEquals(1, harness.dispatcher.pendingCount());
 		actor.yaw = 70.0F;
 		actor.pitch = -30.0F;
@@ -89,17 +114,74 @@ class ClientReleaseUseControllerTest {
 		assertEquals(12L, request.moveSeq());
 		assertEquals(0L, request.actionId());
 		assertEquals(1L, harness.runtime.nextActionId());
+		assertEquals(1, actor.releaseCount);
 		assertEquals(List.of("send"), harness.order);
+	}
+
+	@Test
+	void missingSnapshotKeepsTheBowUsingUntilAFollowingTickCanSend() {
+		Harness harness = new Harness(null);
+		FakeActor actor = new FakeActor(10.0F, 20.0F);
+
+		assertTrue(harness.controller.route(actor));
+		harness.dispatcher.flush();
+
+		assertEquals(0, actor.releaseCount);
+		assertTrue(actor.usingItem);
+		assertEquals(0, harness.transport.sent.size());
+		assertEquals(0L, harness.runtime.nextActionId());
+
+		assertFalse(harness.serverAccuracy.accept(
+				snapshot(12L), harness.runtime.snapshot()
+		));
+		assertTrue(harness.controller.route(actor));
+		harness.dispatcher.flush();
+
+		assertEquals(1, actor.releaseCount);
+		assertFalse(actor.usingItem);
+		assertEquals(1, harness.transport.sent.size());
+		assertEquals(0L, harness.transport.sent.getFirst().actionId());
+		assertEquals(1L, harness.runtime.nextActionId());
+	}
+
+	@Test
+	void actorThatStoppedUsingBeforeFlushDoesNotSendOrReleaseAnotherItem() {
+		Harness harness = new Harness(snapshot(11L));
+		FakeActor actor = new FakeActor(10.0F, 20.0F);
+
+		assertTrue(harness.controller.route(actor));
+		actor.usingItem = false;
+		harness.dispatcher.flush();
+
+		assertEquals(0, actor.releaseCount);
+		assertEquals(0, harness.transport.sent.size());
+		assertEquals(0L, harness.runtime.nextActionId());
+	}
+
+	@Test
+	void anotherBowUseInTheSameHandCannotConsumeTheQueuedRelease() {
+		Harness harness = new Harness(snapshot(11L));
+		FakeActor actor = new FakeActor(10.0F, 20.0F);
+
+		assertTrue(harness.controller.route(actor));
+		actor.useIdentity = new Object();
+		harness.dispatcher.flush();
+
+		assertEquals(0, actor.releaseCount);
+		assertEquals(0, harness.transport.sent.size());
+		assertEquals(0L, harness.runtime.nextActionId());
 	}
 
 	@Test
 	void failureBeforeSendReturnsExactlyRollsBackPendingAndReservation() {
 		Harness harness = new Harness(snapshot(11L));
 		harness.transport.failure = new IllegalStateException("send failed");
+		FakeActor actor = new FakeActor(10.0F, 20.0F);
 
-		assertTrue(harness.controller.route(new FakeActor(10.0F, 20.0F)));
+		assertTrue(harness.controller.route(actor));
 		harness.dispatcher.flush();
 
+		assertEquals(0, actor.releaseCount);
 		assertEquals(0, harness.actions.pendingCount());
 		assertEquals(0L, harness.runtime.nextActionId());
 		assertTrue(harness.runtime.snapshot().authorityReady());
@@ -241,7 +323,9 @@ class ClientReleaseUseControllerTest {
 					99L, 3L, 4L, GameplayConfig.defaults()
 			));
 			feedback.clearForAuthorityBoundary(4L);
-			assertFalse(serverAccuracy.accept(initialSnapshot, runtime.snapshot()));
+			if (initialSnapshot != null) {
+				assertFalse(serverAccuracy.accept(initialSnapshot, runtime.snapshot()));
+			}
 			controller = new ClientReleaseUseController(
 					runtime,
 					serverAccuracy,
@@ -257,6 +341,8 @@ class ClientReleaseUseControllerTest {
 	private static final class FakeActor implements ClientReleaseUseController.ReleaseActor {
 		private float yaw;
 		private float pitch;
+		private boolean usingItem = true;
+		private Object useIdentity = new Object();
 		private int releaseCount;
 
 		private FakeActor(float yaw, float pitch) {
@@ -271,7 +357,7 @@ class ClientReleaseUseControllerTest {
 
 		@Override
 		public boolean usingItem() {
-			return true;
+			return usingItem;
 		}
 
 		@Override
@@ -290,9 +376,27 @@ class ClientReleaseUseControllerTest {
 		}
 
 		@Override
+		public ClientReleaseUseController.UseFingerprint useFingerprint() {
+			return new FakeUseFingerprint(useIdentity);
+		}
+
+		@Override
+		public boolean stillMatches(
+				ClientReleaseUseController.UseFingerprint fingerprint
+		) {
+			return fingerprint instanceof FakeUseFingerprint fake
+					&& fake.identity() == useIdentity;
+		}
+
+		@Override
 		public void releaseLocally() {
 			releaseCount++;
+			usingItem = false;
 		}
+	}
+
+	private record FakeUseFingerprint(Object identity)
+			implements ClientReleaseUseController.UseFingerprint {
 	}
 
 	private static final class FakeTransport

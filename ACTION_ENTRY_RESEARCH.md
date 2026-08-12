@@ -714,4 +714,4 @@ ensureHasSentCarriedItem()
 - 首轮测试实例安装已完成：构建与安装SHA-256均为`BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，活动MyGO JAR为1个，上一Stage8E版已归档；Codex没有启动游戏。该条只记录安装当时“尚未实机”，后续玩家失败结论以下列新增证据为准。
 - 首轮玩家结果：CS准心/菜单、急停提示音、左右键与挖掘简测正常；exact原版弓静止/移动均无法出箭，因此Stage9B验收失败，不能把其他通过项写成整批通过。
 - 旧`latest.log`只确认`FULL revision=1 caps=0x7ef`且没有release异常；因F3关闭，没有`MYGO_RELEASE SENT/RESULT`，不能据此定位客户端发送、服务端结算或结果回传中的具体失败层。
-- 上述客户端事务已由修复源码提交`a6c3fa8cf157bded178d699bc0f68e7876812bc8`更新；release相关11套件/61项、全量83套件/460项、`compileJava`/`compileClientJava`均通过，独立复审READY。修复JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`，安装哈希一致且活动MyGO JAR为1个；旧故障包归档到`../旧版/2026-08-12--Stage9B首轮弓无法出箭版-BD41EA16/`。开启F3的静止/移动各一箭复验仍待完成；在玩家与日志对账前不得称弓已修复。
+- 上述客户端事务已由修复源码提交`a6c3fa8cf157bded178d699bc0f68e7876812bc8`更新；release相关11套件/61项、全量83套件/460项、`compileJava`/`compileClientJava`均通过，独立复审READY。修复JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`，安装哈希一致且活动MyGO JAR为1个；旧故障包归档到`../旧版/2026-08-12--Stage9B首轮弓无法出箭版-BD41EA16/`。F3开静止/移动各1箭加F3关静止1箭的三箭复验仍待完成；在玩家与日志对账前不得称弓已修复。

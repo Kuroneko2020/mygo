@@ -1,7 +1,7 @@
 # MyGO 26.2 Fabric 顺序开发计划
 
 > 最后更新：2026-08-12
-> 当前执行点：Stage 9B / 10 / 11 已合并为 Fabric 26.2 自动验证候选；最终 `clean build` 为 83 个套件、456 项测试全部通过，玩法 JAR 为 `581,496` 字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`。公开候选提交`28ffb66d00378e48122d5d533d2dc51d3b0e9ede`及其GitHub Actions build已成功。本批尚未安装或启动游戏，因而没有新的玩家/专服结论。阶段 8E 仍只有“核心连续路径简测可行”，完整长序列、边界回归与日志对账尚未完成。
+> 当前执行点：Stage 9B / 10 / 11 已合并并安装为 Fabric 26.2 候选；最终 `clean build` 为 83 个套件、456 项测试全部通过，玩法 JAR 为 `581,496` 字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`。公开候选提交`28ffb66d00378e48122d5d533d2dc51d3b0e9ede`及其GitHub Actions build已成功，测试实例安装哈希与构建产物一致、活动MyGO JAR为1个；Codex没有启动游戏，因而尚无新的玩家/专服结论。阶段 8E 仍只有“核心连续路径简测可行”，完整长序列、边界回归与日志对账尚未完成。
 > 玩法规则以 [`../MYGO_DESIGN_SPEC.md`](../MYGO_DESIGN_SPEC.md) 为准；实现证据与历史结果见 [`DEVELOPMENT_PROGRESS.md`](DEVELOPMENT_PROGRESS.md)。
 
 ## 状态规则
@@ -276,18 +276,22 @@
 - [x] 完整规格与 TDD过程记录在 `docs/superpowers/specs/2026-08-11-stage9a-aim-action-context-design.md` 和 `docs/superpowers/plans/2026-08-11-stage9a-aim-action-context.md`。
 - 边界：Stage 9A 的完成不能把 `PROJECTILE_USE / RELEASE_USE` 从 `BYPASS` 改成已支持。
 
-### 9B：原版弓释放竖切（自动验证完成，待安装与实机）
+### 9B：原版弓释放竖切（首轮实机失败，release事务修复候选待验证）
 
 - [x] 协议一次升级为 major `1` / minor `2`，Stage 9 required 原子加入 `RELEASE_USE`；`PROJECTILE_USE`保持关闭。
 - [x] 增加独立 release attempt/result、exact replay，并接入阶段 8 既有全局动作 FIFO/actionId。
-- [x] 客户端只发送一枚自定义释放事务，保留本地释放一次并抑制 raw `RELEASE_USE_ITEM`。
+- [x] 首轮客户端候选只发送一枚自定义释放事务并抑制 raw `RELEASE_USE_ITEM`，但过早结束本地拉弓；该候选已由实机证明会使exact原版弓静止/移动均无法出箭，不能作为完成项沿用。
+- [x] 将release恢复为不可拆分事务：共享FIFO到队首后重验同一hand与同一`ItemStack`身份/组件，只有自定义包`send`成功返回后才执行一次本地释放；最新服务器快照暂缺时保留拉弓并在下一客户端tick重试。源码提交`a6c3fa8cf157bded178d699bc0f68e7876812bc8`；release相关11套件/61项、全量83套件/460项和双端编译均通过，独立复审READY。
+- [ ] 从该提交形成新JAR、记录大小/SHA-256并安装；这些产物层证据不能由源码测试替代。
 - [x] 只在 `FULL + RELEASE_USE + ACTION_AUTHORITY_SYNC` 且使用精确原版 `BowItem` 时接管；弩、三叉戟、食物、模组弓等非精确原版弓整次 `BYPASS`。
 - [x] 服务端在严格 `AimActionContext` 内调用一次原版 `player.releaseUsingItem()`，异常路径清 context并缓存终态。
 - [x] 在原版 uncertainty之前整体旋转每枚投射物基础方向，保持 power、uncertainty与多箭角差。
 - [x] 冻结 marker语义：只有 `projectileCount > 0` 的 `FIRED` 显示一个基础隐藏初始方向白点；低蓄力、无箭、`NOT_FIRED`及拒绝/错误不显示误导标记。
 - [x] 源码中覆盖低蓄力、无箭、多箭、replay、authority/session boundary、防双箭/双扣及非弓 raw release放行边界。
 - [x] 完成合并候选最终自动验证：83 个套件、456 项测试全部通过；`compileJava / compileClientJava` 成功，玩法 JAR 为 `581,496` 字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`。
-- [ ] 安装后完成原版弓、无箭/低蓄力/多箭、非弓 `BYPASS`及阶段 7A/8左右键与挖掘实机回归。
+- [x] 首轮安装版完成部分实机：CS准心/菜单、急停提示音、左右键与挖掘简测正常；exact原版弓静止与移动均不出箭，因此Stage 9B玩家验收失败。
+- [ ] 安装修复候选后开启F3，只做静止正常蓄力1箭与移动正常蓄力1箭，观察是否真实出箭及是否出现一次白点；完全退出后由Codex对账`MYGO_RELEASE SENT/RESULT`。
+- [ ] 聚焦弓复验通过后，再补无箭/低蓄力/多箭、非弓 `BYPASS`及完整阶段7A/8回归。
 
 ### 9C：其他原版动作与适配边界（待 9B 验证后）
 
@@ -389,4 +393,4 @@
 
 ## 当前下一步
 
-阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 现已形成一份未安装的自动验证候选：exact原版弓 `RELEASE_USE`、optional急停 ghost提示音以及 config v2 / CS Style 2～5基础外观已接线，`PROJECTILE_USE`仍关闭；最终 `clean build` 为83个套件、456项测试全部通过，玩法JAR及SHA-256见本页顶部，公开源码与CI也已完成。当前下一步是另行安装 exact 产物，再按 `TESTING_GUIDE.md` 做玩家有序验收；专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex没有在本文档批次启动游戏。
+阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 首轮候选已安装并开始实机：CS准心/菜单、急停提示音、左右键和挖掘简测正常，但exact原版弓静止/移动均不出箭，故Stage 9B验收失败。旧日志只有`FULL revision=1 caps=0x7ef`且无release异常；因F3关闭，没有`MYGO_RELEASE SENT/RESULT`，不能据此定位失败层。release事务修复源码`a6c3fa8`已通过release相关11套件/61项、全量83套件/460项、双端编译与独立复审；当前下一步不是继续整轮验收，而是从该提交形成并安装新JAR，再按`TESTING_GUIDE.md`开启F3做静止/移动各一箭聚焦复验。专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex不启动游戏。

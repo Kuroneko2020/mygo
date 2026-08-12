@@ -16,8 +16,8 @@
 
 ### 当前证据层级
 
-- 三个独立功能批次现已合并到同一 Fabric 26.2 **自动验证候选**。最终合并构建与产物审计已经完成，但仍不等于 JAR 已安装，也不等于玩家或专服验收。
-- 本批没有替换 `<MYGO_TEST_INSTANCE>` 中的 Stage 8E JAR，没有启动 Minecraft、`runClient` 或 `runServer`，没有产生新的游戏日志。自动验证完成后，源码与证据文档已推送到公开仓库`main`；公开源码不等于安装或发布玩法JAR。
+- 三个独立功能批次最初合并到同一 Fabric 26.2 **自动验证候选**；后续已经安装并开始玩家实机。自动构建通过、JAR安装和玩家可见结论始终是不同证据层，首轮弓阻断不能被其他通过项掩盖。
+- 合并自动验证阶段没有替换 `<MYGO_TEST_INSTANCE>` 中的 Stage 8E JAR，也没有启动 Minecraft、`runClient` 或 `runServer`；随后安装动作仍由Codex在游戏关闭时完成，Minecraft实机只由用户启动。源码与证据文档已推送到公开仓库`main`；公开源码、安装与实机验收互不替代。
 - Stage 8E 的历史证据层级保持为“已安装、核心连续路径简测可行、完整长序列/创造与清理回归/日志对账未完成”，不能因后续源码合并而升级。
 
 ### Stage 9B：精确原版弓 release竖切
@@ -50,7 +50,16 @@
 - 最终自动验证命令为 `gradlew clean build --no-daemon --console=plain`；83个测试套件、456/456项通过，`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均执行成功。
 - 最终非sources JAR为 `581,496`字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`；325个归档条目、嵌套JAR为0，common源码客户端类引用为0。
 - 实现与统一生命周期源码基线为 `9750561`（`refactor: centralize protocol lifecycle orchestration`）；包含最终候选文档的公开提交为`28ffb66d00378e48122d5d533d2dc51d3b0e9ede`，已推送到[`Kuroneko2020/mygo`](https://github.com/Kuroneko2020/mygo)的`main`。对应GitHub Actions [`build`](https://github.com/Kuroneko2020/mygo/actions/runs/31513129105)成功完成。
-- 安装与玩家/专服验收：**未执行**。根代理确认最终产物后，才可另行授权安装，并按 `TESTING_GUIDE.md`的有序序列验证。
+- 测试实例安装已完成：构建与安装文件均为`581,496`字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，活动MyGO JAR为1个；上一Stage8E安装版已归档到`../旧版/2026-08-12--阶段8E核心连续路径简测版-2AB26F4F/`。安装前游戏/PCL2进程为0，Codex没有启动游戏；该条只描述安装完成时的证据层，随后玩家结论见下一小节。
+
+### 首轮玩家结果、旧日志边界与release修复候选（2026-08-12）
+
+- 用户实机确认：CS准心与菜单正常，急停提示音正常，左右键与挖掘简测正常。这些是对应子项的玩家可见证据，不代表Stage 9B / 10 / 11整体通过。
+- 阻断异常：精确原版弓无论静止还是移动都无法射出箭。移动时的预期仍是“能够发射，只是隐藏方向不准”；因此当前表现直接判定Stage 9B玩家验收失败。
+- 旧`latest.log`显示会话进入`FULL`、`revision=1`、`caps=0x7ef`，并且没有release警告、异常或堆栈；但测试时F3关闭，所以没有`MYGO_RELEASE SENT/RESULT`。该日志不能区分客户端未发送、服务端拒绝/未执行或结果未回传，也不能证明旧release事务正确。
+- 源码修复候选恢复了原版的关键事务顺序：release进入共享`END_CLIENT_TICK` FIFO后，在队首重新确认同一hand与同一`ItemStack`身份/组件；只有自定义release attempt的`send`成功返回，才调用一次本地release。最新服务器快照暂缺时不结束本地拉弓，下一客户端tick重新尝试。
+- 修复源码提交为`a6c3fa8cf157bded178d699bc0f68e7876812bc8`。release相关11个套件/61项测试和全量83个套件/460项测试均通过，`compileJava`与`compileClientJava`成功；独立复审结论为READY。
+- 上述新增证据只覆盖源码与自动验证。新JAR的大小/SHA-256、安装状态、F3日志和玩家复验仍待后续分别填写；在此之前不得写成“原版弓已修复”。
 
 ## 2026-08-11：Stage 9A 隐藏瞄准动作上下文（纯核心）
 
@@ -92,7 +101,7 @@
 - 本批构建出的非 sources JAR为 `489,860`字节，SHA-256 `02BFAF791D2C2719F2B5E8AF2D382D748A1970ED889BA903E020F49C911CB8F8`。它只比已安装的 Stage 8E JAR多出尚未接线的纯核心，不替换测试实例，也没有游戏内验收意义。
 - Stage 9A源码与仓库内过程文档提交为 `98aeb1a5964b3f58bb5cbd177db5e6a54f8ff7a7`（`feat: add scoped hidden-aim action context`），已快进并推送到公开仓库 `main`。
 - 该提交的 GitHub Actions `build` 已成功完成：公开 checkout、wrapper validation、Java 25 Linux Gradle build和构建产物上传均通过；运行记录为 <https://github.com/Kuroneko2020/mygo/actions/runs/31485694782>。
-- 公开提交只包含9个本批仓库文件，没有玩法JAR、本地日志、测试实例或兄弟路径设计文档。公开CI、自动测试、当前Stage 8E安装版和玩家验收仍是彼此独立的证据。
+- 公开提交只包含9个本批仓库文件，没有玩法JAR、本地日志、测试实例或兄弟路径设计文档。公开CI、自动测试、当时的Stage 8E安装版和玩家验收仍是彼此独立的证据。
 
 ### 当时的下一门槛（现已由上方集成候选推进）
 
@@ -504,7 +513,7 @@ Fabric Loom 确认兼容后，再移除该兼容参数。长期最稳妥的工�
 - 阶段 7A 已完成空手/精确 `BlockItem` 普通右键的权威隐藏射线、主副手 fallback、有效区拒绝和白点/红叉；用户已确认急停同一瞬间放置及右键回归正常。复杂右键仍整次 `BYPASS`。
 - 阶段 8A～8D 历史基线已接管普通实体攻击与连续挖掘，`PRIMARY_ATTACK + MINING` 已原子开放并安装；用户已确认右键、当前块锁定和未挖完换目标正常，但成功破坏后的下一块停顿未通过。
 - 阶段 8E 已构建并安装：既有 bundle 新增 `MINING_PIPELINE`，协议 minor 为 `1`；普通生存成功后有意取消 vanilla 5 tick并至多预测下一块。用户只完成核心连续路径简测，完整连续感、清理、创造/左右键回归及日志对账仍待验收。
-- Stage 9B / 10 / 11 已形成未安装的自动验证候选：协议源码为 major `1` / minor `2`，exact原版弓 `RELEASE_USE`成为required，`COUNTER_STOP_SOUND`仅optional，`PROJECTILE_USE`保持关闭；服务端ghost急停音与config v2 / CS Style 2～5基础外观已接线。最终83个套件、456项测试全部通过，玩法JAR为`581,496`字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`。
+- Stage 9B / 10 / 11 首轮候选已经安装并实机：协议为 major `1` / minor `2`，exact原版弓 `RELEASE_USE`成为required，`COUNTER_STOP_SOUND`仅optional，`PROJECTILE_USE`保持关闭。首轮JAR此前83个套件、456项测试全部通过且安装哈希一致；实机确认CS准心/菜单、急停提示音、左右键与挖掘简测正常，但exact原版弓静止/移动均不出箭，故Stage 9B失败。release事务修复源码已通过83套件/460项全量自动验证与独立复审，新产物/安装/实机仍未完成。
 - 两个基础参考值已完成实测并冻结；潜行、自然 `0.20s` 慢尾巴、跳跃落地尾巴、最终归零、可见反向跨 `P=0.34` 瞬时 snap、低速补按不清自然尾巴及阶段 7A 右键同 tick 已经过观察。
 - 首轮视觉测试已确认保留疾跑动态 FOV 投影，不做补偿。
 - `15° / DYNAMIC 0.40` 已完成视觉冻结；本轮只为框线增加 `FULL + TARGET_REGION_PREVIEW` 模式门控，不改其已验收尺寸。
@@ -521,17 +530,17 @@ Fabric Loom 确认兼容后，再移除该兼容参数。长期最稳妥的工�
 5. `PIERCING_WEAPON / STAB` 与 `ATTACK_RANGE` 特殊物品（若测试环境有）保持原版并且不进入普通主动作标记；客户端实体 attack callback 与至少一个模组物品另行验收。
 6. F3 服务端快照对账 Shift 卡边、梯子、鞘翅、击退、流体、船、矿车与其他载具；阶段 4 客户端-only 真连接、远程只读页与专服拒绝路径。
 7. Stage10候选的自然停车与反向键急停音对照，以及碰撞、外力、空中、载具、落地残留和未知物理静默边界。
-8. 安装最终合并候选后，按顺序验证exact原版弓普通/低蓄力/无箭/多箭、非弓`BYPASS`、自然停车与反向急停音、碰撞/外力/空中/载具静默、Style 2～5、攻击指示器/fallback及Stage7A/8回归。
+8. 先安装release修复候选并开启F3，只验证exact原版弓静止正常蓄力1箭、移动正常蓄力1箭是否真正出箭且各最多出现一次白点；完全退出后对账`MYGO_RELEASE SENT/RESULT`。该聚焦门槛通过后，才恢复低蓄力/无箭/多箭、非弓`BYPASS`及其余整轮验收。
 
 ## 后续缺口
 
 - 不依赖 Mod Menu 的独立入口、完整高级配置菜单和连接中玩法热重载。
 - CS准心自由颜色编辑器、全部高级参数菜单和完整视觉矩阵。
-- Stage9B/10/11 exact JAR安装、单人有序测试、专服与网络条件验收。
+- Stage9B release阻断修复的自动验证、新JAR安装、F3聚焦实机与日志对账；通过后才继续Stage9B/10/11完整单人有序测试、专服与网络条件验收。
 - 原版弓以外的一般一次性右键物品、弩/三叉戟/即时投射物与持续使用动作接管；`PROJECTILE_USE`仍关闭。
 - 阶段 7A 的专服、复杂物品 BYPASS 与模组 callback 实机兼容性验收。
 - Fabric 之外的 NeoForge / Forge 移植。
 
 ## 下一验收点
 
-Stage 8E安装版仍可按 `TESTING_GUIDE.md`补齐其独立长序列，但不能用它测试Stage9B/10/11。当前Stage9B/10/11自动验证和exact JAR证据已经完成，但测试实例仍未替换；在另行确认安装前，玩家不要把新功能写成已可测试。安装后按指南一次完成原版弓、急停音、四种CS样式和Stage7A/8回归；玩家无需读F3、记actionId或抄日志，只需按序操作、完全退出游戏后回复观察结果，由Codex只读检查`latest.log`。专服仍为独立门槛。
+Stage8E旧安装版已经归档，其既有核心简测证据仍保留。Stage9B/10/11首轮安装版只有1个活动MyGO JAR且构建/安装哈希一致，但用户已确认exact原版弓静止/移动都不出箭；Stage9B玩家验收失败。CS准心/菜单、急停提示音、左右键与挖掘简测正常，只能逐项保留。release事务修复源码`a6c3fa8`已通过release相关11套件/61项、全量83套件/460项、双端编译与独立复审。当前停点是待根代理形成新JAR并补安装记录；随后玩家开启F3做静止/移动各一箭，完全退出游戏，再由Codex对账`MYGO_RELEASE SENT/RESULT`。专服仍为独立门槛。

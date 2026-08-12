@@ -686,9 +686,9 @@ ensureHasSentCarriedItem()
 ```
 
 - 只有`FULL + RELEASE_USE + ACTION_AUTHORITY_SYNC`、authority ready且当前真实使用exact原版弓时进入MyGO；其他情况不做部分接管，完整走原版。
-- 进入时捕获release点击yaw/pitch，随后在共享FIFO轮到队首时读取最新服务器快照，再执行`reserve -> remember -> send -> commit`。这样保留阶段7A/8的移动fence与左右动作物理顺序。
+- 进入时捕获release点击yaw/pitch，随后在共享FIFO轮到队首时读取最新服务器快照；队首必须重验仍为同一hand、同一`ItemStack`对象身份且物品/组件未改变，再执行`reserve -> remember -> send -> local release -> commit`。这样保留阶段7A/8的移动fence与左右动作物理顺序，也避免把排队期间变化后的物品误释放。
 - send返回前失败可exact forget/cancel reservation；send返回后不得复用已上网的actionId，后续本地不变量失败必须使当前authority进入unsynced。
-- 接管方法在取消原版raw发送前只做一次本地`player.releaseUsingItem()`，结束客户端使用状态；不得双释放，也不得跳过前面的槽位同步。
+- 接管方法取消原版raw发送时**不能立即**调用本地`player.releaseUsingItem()`。只有共享FIFO中的自定义attempt `send`成功返回后，才能对已重验的同一使用动作调用一次本地release；若最新服务器快照暂缺或send前校验失败，则保留拉弓状态，让原版按键释放入口在下一客户端tick重新进入事务。不得双释放，也不得跳过前面的槽位同步。
 
 ### 16.3 服务端权威释放与raw guard
 
@@ -711,4 +711,7 @@ ensureHasSentCarriedItem()
 - 最终自动验证：`gradlew clean build --no-daemon --console=plain`成功；83个套件、456/456项通过，`compileJava`与`compileClientJava`成功。
 - 最终非sources JAR为`581,496`字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，嵌套JAR为0。
 - 实现与统一生命周期源码基线为`9750561`；包含最终候选文档的公开提交为`28ffb66d00378e48122d5d533d2dc51d3b0e9ede`，已推送到`main`，对应GitHub Actions `build`运行`31513129105`成功。
-- 安装与玩家/专服验收：**未执行**。只有根代理完成最终产物验证并明确安装后，才能按`TESTING_GUIDE.md`验证正常/低蓄力/无箭/多箭、非弓`BYPASS`、防双箭/双扣和Stage7A/8回归。
+- 首轮测试实例安装已完成：构建与安装SHA-256均为`BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，活动MyGO JAR为1个，上一Stage8E版已归档；Codex没有启动游戏。该条只记录安装当时“尚未实机”，后续玩家失败结论以下列新增证据为准。
+- 首轮玩家结果：CS准心/菜单、急停提示音、左右键与挖掘简测正常；exact原版弓静止/移动均无法出箭，因此Stage9B验收失败，不能把其他通过项写成整批通过。
+- 旧`latest.log`只确认`FULL revision=1 caps=0x7ef`且没有release异常；因F3关闭，没有`MYGO_RELEASE SENT/RESULT`，不能据此定位客户端发送、服务端结算或结果回传中的具体失败层。
+- 上述客户端事务已由修复源码提交`a6c3fa8cf157bded178d699bc0f68e7876812bc8`更新；release相关11套件/61项、全量83套件/460项、`compileJava`/`compileClientJava`均通过，独立复审READY。新JAR的大小/SHA-256、安装与开启F3的静止/移动各一箭复验仍待完成；在玩家与日志对账前不得称弓已修复。

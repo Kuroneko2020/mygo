@@ -15,7 +15,9 @@ MyGO 把 CS 风格的“速度决定精度”规则应用到 Minecraft 的通用
 
 阶段 8A～8D 的普通左键、实体攻击和连续挖掘基线已经构建并安装；用户随后实机确认右键回归、当前块锁定和未挖完换目标正常，但发现普通生存成功挖掉一块后，下一块仍有可感知停顿。阶段 8E 已在该基线上加入“无感连续挖掘流水线”：限定路径中有意取消原版生存成功破坏后的 5 tick 间隔，并至多预测启动下一块。用户已做一次简短实机检查，确认核心连续挖掘手感“完全可行”；但尚未执行测试指南中的完整长序列、创造/清理/左右键回归与事后日志对账。下列“已实现”只表示源码或已有证据对应的层级，不把这次简测扩大为整阶段实机验收：
 
-Stage 9B / 10 / 11 现已合并为一份 **Fabric 26.2 自动验证候选**。最终 `clean build` 执行了 83 个测试套件、456 项测试，`0 failures / 0 errors / 0 skipped`，`compileJava` 与 `compileClientJava` 均成功；玩法 JAR 为 `581,496` 字节，SHA-256 为 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，无嵌套 JAR。本批没有替换测试实例、没有启动游戏，也没有形成新的玩家或专服验收结论。
+Stage 9B / 10 / 11 已合并为一份 **Fabric 26.2 首轮候选**。该候选此前的最终 `clean build` 执行了 83 个测试套件、456 项测试，`0 failures / 0 errors / 0 skipped`，`compileJava` 与 `compileClientJava` 均成功；玩法 JAR 为 `581,496` 字节，SHA-256 为 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，无嵌套 JAR。随后安装并完成的首轮玩家检查不能记为整批通过：CS 准心与菜单、急停提示音、左右键和挖掘简测均正常，但精确原版弓无论静止还是移动都无法射出箭，因此 Stage 9B 玩家验收失败。
+
+旧候选的 `latest.log` 显示会话进入 `FULL`、`revision=1`、`caps=0x7ef`，且没有 release 异常；但当时 F3 关闭，日志中没有 `MYGO_RELEASE SENT/RESULT`，所以这些信息不能定位失败发生在客户端发送、服务端结算还是结果回传层。当前修复候选把 release 恢复为一个不可拆分的事务：共享 FIFO 到队首后先重验同一 hand 与同一 `ItemStack` 身份/组件，自定义包 `send` 成功返回后才结束本地拉弓；快照暂缺时保留拉弓状态并在下一客户端 tick 重试。修复源码提交为`a6c3fa8cf157bded178d699bc0f68e7876812bc8`；release相关11个套件/61项和全量83个套件/460项均通过，`compileJava`与`compileClientJava`成功，独立复审结论为READY。新 JAR、安装与玩家复验仍待完成，不能宣称弓已修复。
 
 - Stage 9B 只竖切精确原版 `BowItem` 的松开释放：协议为 major `1` / minor `2`，Stage 9 required 能力新增 `RELEASE_USE`，而 `PROJECTILE_USE` 仍关闭。弩、三叉戟、食物、模组弓及其他非精确原版弓整次 `BYPASS`。只有服务端实际观察到 `projectileCount > 0`、结算为 `FIRED` 时才显示一次基础隐藏初始方向白点；低蓄力、无箭和 `NOT_FIRED` 不显示白点或红叉。
 - Stage 10 在服务端维护“完全松键、只受可预测地面摩擦”的 ghost：仅当真实玩家因连续可解释的自身推动武装、有效反向操作使实际速度至少早一个服务器 tick 进入精准区时发送一次成功事件。自然停车、ghost 同 tick 到阈值、碰撞/外力、空中、载具、落地残留和未知物理均静默。`COUNTER_STOP_SOUND` 只作为 optional capability 广告；客户端仅按本地开关与音量播放 `minecraft:ui.button.click`，不广播给附近玩家。
@@ -80,15 +82,17 @@ Stage 9B / 10 / 11 现已合并为一份 **Fabric 26.2 自动验证候选**。�
 - [x] Stage 11 核心源码候选：配置 v2、Style 2～5、基础菜单、攻击指示器保留与原版 fallback 已接线；颜色仍为 JSON-only
 - [x] 合并候选最终自动验证：83 个套件、456 项测试全部通过；JAR `581,496` 字节，SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`；实现与生命周期源码基线为 `9750561`
 - [x] 公开候选提交 `28ffb66d00378e48122d5d533d2dc51d3b0e9ede` 已推送到 `main`；GitHub Actions [`build`](https://github.com/Kuroneko2020/mygo/actions/runs/31513129105) 成功
-- [ ] Stage 9B / 10 / 11 安装到测试实例：**未执行**
-- [ ] Stage 9B / 10 / 11 单人玩家有序验收、日志对账与专服验收
+- [x] Stage 9B / 10 / 11 exact JAR已安装到测试实例：活动MyGO JAR为1个，安装哈希与构建产物一致；上一Stage8E版已按`2AB26F4F`归档，Codex未启动游戏
+- [x] 首轮单人简测：CS准心/菜单、急停提示音、左右键与挖掘正常；exact原版弓静止/移动均不出箭，Stage 9B 验收失败
+- [x] release事务修复候选自动验证：提交`a6c3fa8`，release相关11套件/61项与全量83套件/460项通过，双端编译成功，独立复审READY
+- [ ] 构建/安装release修复候选的新 JAR，并开启 F3 做静止/移动各一箭聚焦复验
+- [ ] Stage 9B / 10 / 11 完整单人有序验收、日志对账与专服验收
 
 配置保存在 `config/mygo-gameplay.json` 与 `config/mygo-client.json`。安装 Mod Menu 后可从
 游戏内打开当前有限菜单：客户端外观项即时预览并保存；本地玩法项只暂存给下一次完整
 启动，不会热改当前会话的配置 revision。当前尚无连接中玩法热重载和不依赖 Mod Menu 的
 独立入口，未装 Mod Menu 时仍可关闭游戏后编辑 JSON；CS/marker/框线颜色当前也只能通过 JSON
-精确编辑。**当前已安装的 Stage 8E 候选**仍是协议 minor `1`，不能拿来验收本批新功能。
-**当前源码候选**一次升级到 major `1` / minor `2`：Stage 9 required 集合在既有 Stage 8 bundle上
+精确编辑。**当前已安装候选**已经升级到 major `1` / minor `2`：Stage 9 required 集合在既有 Stage 8 bundle上
 原子加入 `RELEASE_USE`，另广告 optional `COUNTER_STOP_SOUND` 和诊断能力；`PROJECTILE_USE`不广告。
 旧端点缺少 Stage 9 required 位时不能静默进入 `FULL`。阶段 7A普通右键、阶段 8普通左键/挖掘
 与 Stage 9B exact `BowItem` release共用真实权威结算和全局动作顺序，其他复杂物品保持各自
@@ -106,7 +110,7 @@ Stage 9B / 10 / 11 现已合并为一份 **Fabric 26.2 自动验证候选**。�
 26.2 动作接入证据见
 [`ACTION_ENTRY_RESEARCH.md`](ACTION_ENTRY_RESEARCH.md)，网络生命周期与专服边界见
 [`NETWORK_PROTOCOL_RESEARCH.md`](NETWORK_PROTOCOL_RESEARCH.md)。Stage 8E 仍只有一次核心连续挖掘
-简测，完整回归尚未完成。Stage 9B / 10 / 11 目前是一份未安装的自动验证候选；除精确原版弓外，
+简测，完整回归尚未完成。Stage 9B / 10 / 11 首轮安装候选已经实机暴露 exact原版弓完全无法射箭的阻断问题；其他已观察项目正常不能把整批升级为通过。除精确原版弓外，
 弩、三叉戟、即时/持续使用物品、一般复杂右键及特殊左键物品仍按各自策略 `BYPASS`，不能从
 自动测试外推玩家手感、专服行为或模组兼容性。
 

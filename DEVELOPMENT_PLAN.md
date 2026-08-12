@@ -282,7 +282,7 @@
 - [x] 增加独立 release attempt/result、exact replay，并接入阶段 8 既有全局动作 FIFO/actionId。
 - [x] 首轮客户端候选只发送一枚自定义释放事务并抑制 raw `RELEASE_USE_ITEM`，但过早结束本地拉弓；该候选已由实机证明会使exact原版弓静止/移动均无法出箭，不能作为完成项沿用。
 - [x] 将release恢复为不可拆分事务：共享FIFO到队首后重验同一hand与同一`ItemStack`身份/组件，只有自定义包`send`成功返回后才执行一次本地释放；最新服务器快照暂缺时保留拉弓并在下一客户端tick重试。源码提交`a6c3fa8cf157bded178d699bc0f68e7876812bc8`；release相关11套件/61项、全量83套件/460项和双端编译均通过，独立复审READY。
-- [ ] 从该提交形成新JAR、记录大小/SHA-256并安装；这些产物层证据不能由源码测试替代。
+- [x] 从该提交完成干净构建并安装：玩法JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`；旧故障包归档到`../旧版/2026-08-12--Stage9B首轮弓无法出箭版-BD41EA16/`，安装哈希一致、活动MyGO JAR为1个，且安装前Minecraft/PCL2进程为0。
 - [x] 只在 `FULL + RELEASE_USE + ACTION_AUTHORITY_SYNC` 且使用精确原版 `BowItem` 时接管；弩、三叉戟、食物、模组弓等非精确原版弓整次 `BYPASS`。
 - [x] 服务端在严格 `AimActionContext` 内调用一次原版 `player.releaseUsingItem()`，异常路径清 context并缓存终态。
 - [x] 在原版 uncertainty之前整体旋转每枚投射物基础方向，保持 power、uncertainty与多箭角差。
@@ -393,4 +393,4 @@
 
 ## 当前下一步
 
-阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 首轮候选已安装并开始实机：CS准心/菜单、急停提示音、左右键和挖掘简测正常，但exact原版弓静止/移动均不出箭，故Stage 9B验收失败。旧日志只有`FULL revision=1 caps=0x7ef`且无release异常；因F3关闭，没有`MYGO_RELEASE SENT/RESULT`，不能据此定位失败层。release事务修复源码`a6c3fa8`已通过release相关11套件/61项、全量83套件/460项、双端编译与独立复审；当前下一步不是继续整轮验收，而是从该提交形成并安装新JAR，再按`TESTING_GUIDE.md`开启F3做静止/移动各一箭聚焦复验。专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex不启动游戏。
+阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 首轮候选已安装并开始实机：CS准心/菜单、急停提示音、左右键和挖掘简测正常，但exact原版弓静止/移动均不出箭，故Stage 9B验收失败。旧日志只有`FULL revision=1 caps=0x7ef`且无release异常；因F3关闭，没有`MYGO_RELEASE SENT/RESULT`，不能据此定位失败层。release事务修复源码`a6c3fa8`已通过release相关11套件/61项、全量83套件/460项、双端编译与独立复审；修复JAR `584,251`字节、SHA-256 `CBBB060F...538D9B9`已安装并复核。当前下一步不是继续整轮验收，而是按`TESTING_GUIDE.md`开启F3做静止/移动各一箭聚焦复验。专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex不启动游戏。

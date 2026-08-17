@@ -6,6 +6,7 @@ import dev.reasonix.mygo.config.ClientAppearanceConfig;
 import dev.reasonix.mygo.config.CsCrosshairStyle;
 import dev.reasonix.mygo.config.MyGoConfigException;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -15,6 +16,8 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.ScrollableLayout;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -411,9 +414,10 @@ final class ClientAppearanceConfigScreen extends Screen {
 	@Override
 	protected void rebuildWidgets() {
 		colorFocusSnapshot = null;
+		GuiEventListener focused = focusedLeaf(this);
 		for (ColorField field : ColorField.values()) {
 			ColorEditorWidgets widgets = colorWidgets.get(field);
-			if (widgets != null && widgets.input() == getFocused()) {
+			if (widgets != null && widgets.input() == focused) {
 				colorFocusSnapshot = new ColorFocusSnapshot(
 						field,
 						widgets.input().getCursorPosition(),
@@ -435,10 +439,43 @@ final class ClientAppearanceConfigScreen extends Screen {
 			return;
 		}
 		EditBox input = widgets.input();
-		setInitialFocus(input);
+		ComponentPath focusPath = focusPathTo(this, input);
+		if (focusPath == null) {
+			return;
+		}
+		changeFocus(focusPath);
 		int textLength = input.getValue().length();
 		input.setCursorPosition(clampTextIndex(snapshot.cursor(), textLength));
 		input.setHighlightPos(clampTextIndex(snapshot.highlight(), textLength));
+	}
+
+	static GuiEventListener focusedLeaf(ContainerEventHandler container) {
+		GuiEventListener focused = container.getFocused();
+		while (focused instanceof ContainerEventHandler nested
+				&& nested.getFocused() != null) {
+			focused = nested.getFocused();
+		}
+		return focused;
+	}
+
+	static ComponentPath focusPathTo(
+			ContainerEventHandler container,
+			GuiEventListener target
+	) {
+		for (GuiEventListener child : container.children()) {
+			ComponentPath childPath;
+			if (child == target) {
+				childPath = ComponentPath.leaf(child);
+			} else if (child instanceof ContainerEventHandler nested) {
+				childPath = focusPathTo(nested, target);
+			} else {
+				childPath = null;
+			}
+			if (childPath != null) {
+				return ComponentPath.path(container, childPath);
+			}
+		}
+		return null;
 	}
 
 	private static int clampTextIndex(int index, int textLength) {

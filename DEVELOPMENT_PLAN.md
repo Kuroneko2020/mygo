@@ -1,7 +1,7 @@
 # MyGO 26.2 Fabric 顺序开发计划
 
-> 最后更新：2026-08-17
-> 当前执行点：Stage 9B exact原版弓首轮与release事务修复后三箭复验均无法出箭；诊断已在`VANILLA_RELEASE`闭合`ProjectileDirectionHook`位于Mixin定义包导致的`IllegalClassLoadError`。Task 1的最小包隔离修复（删除helper、Mixin直接调用`AimActionContext`）已完成递归子包硬化；`014f7d7` scoped re-review确认两项发现均已修复且无新破坏。最终全量构建为83套件/461项，新增测试只改变测试证据，重建玩法JAR保持字节级不变：`586,096`字节，SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`，安装哈希一致且活动MyGO JAR为1个，无需重新安装。自动证据不等于实机修复；下一步只在F3开启、完全静止、exact原版弓满蓄力条件下释放1箭、保存并完全退出，回复`修复一箭完成，游戏已关闭；看到箭`或`修复一箭完成，游戏已关闭；未看到箭`。Codex只读日志对账`SENT -> RESULT(FIRED)`、`projectileCount > 0`和失败堆栈；玩家对同一箭的观察提供可见证据。阶段8E仍只有“核心连续路径简测可行”，完整长序列、边界回归与日志对账尚未完成。
+> 最后更新：2026-08-18
+> 当前执行点：Stage9B基础弓路径已有玩家/日志证据；HEAD`e2a0db2`的Stage9C-1/11A原子候选已完成89套件/503项、双编译、JAR结构、旧包归档和combined安装。当前只按`TESTING_GUIDE.md`执行combined玩家批次；三叉戟、五色、alpha、rollback、鼠标滚动/焦点、完整回归和专服仍未验收。阶段8E仍只有“核心连续路径简测可行”，完整长序列、边界回归与日志对账尚未完成。Codex不启动游戏。
 > 玩法规则以 [`../MYGO_DESIGN_SPEC.md`](../MYGO_DESIGN_SPEC.md) 为准；实现证据与历史结果见 [`DEVELOPMENT_PROGRESS.md`](DEVELOPMENT_PROGRESS.md)。
 
 ## 状态规则
@@ -276,7 +276,9 @@
 - [x] 完整规格与 TDD过程记录在 `docs/superpowers/specs/2026-08-11-stage9a-aim-action-context-design.md` 和 `docs/superpowers/plans/2026-08-11-stage9a-aim-action-context.md`。
 - 边界：Stage 9A 的完成不能把 `PROJECTILE_USE / RELEASE_USE` 从 `BYPASS` 改成已支持。
 
-### 9B：原版弓释放竖切（两轮实机均失败；根因修复候选待一箭实机）
+### 9B：原版弓释放竖切（修复后基础玩家路径已有证据，完整有序/专服仍待验收）
+
+> 本小节中的协议minor 2与“三叉戟BYPASS”是Stage9B形成时的历史边界；当前Stage9C-1协议1.3与exact普通三叉戟范围见下一小节。
 
 - [x] 协议一次升级为 major `1` / minor `2`，Stage 9 required 原子加入 `RELEASE_USE`；`PROJECTILE_USE`保持关闭。
 - [x] 增加独立 release attempt/result、exact replay，并接入阶段 8 既有全局动作 FIFO/actionId。
@@ -292,13 +294,23 @@
 - [x] 首轮安装版完成部分实机：CS准心/菜单、急停提示音、左右键与挖掘简测正常；exact原版弓静止与移动均不出箭，因此Stage 9B玩家验收失败。
 - [x] 三箭聚焦复验完成但仍失败：玩家观察三箭全部不出；日志中`action=0..8`全部被接受并连续推进，却均为`INTERNAL_ERROR`、`projectiles=0`，故障已定位在服务端release执行内部。
 - [x] 构建并安装历史诊断候选：失败阶段覆盖`STATE_CHECK / AIM_RESOLUTION / CONTEXT_OPEN / VANILLA_RELEASE / SCOPE_COUNT / SCOPE_CLOSE / RESULT_BUILD`并输出完整异常堆栈；其`VANILLA_RELEASE`堆栈闭合Mixin定义包普通helper的`IllegalClassLoadError`根因。该JAR `6A533493...603041`已归档。
-- [x] 最小修复：删除`ProjectileDirectionHook`，`ProjectileMixin`直接调用`AimActionContext.rotateProjectileDirection(...)`，保留`Args 0..2`映射；递归子包包隔离RED/GREEN与mutation-sensitive测试、独立复审、最终83套件/461项、双端编译、JAR结构和安装哈希均通过。`014f7d7` scoped re-review确认两项发现均已修复且无新破坏；新增测试只改变测试证据，重建JAR保持字节级不变，当前安装SHA-256为`82C147FE...C4F9CEF`且无需重新安装。
-- [ ] F3开启、完全静止、exact原版弓满蓄力只释放1箭，保存并完全退出；回复`修复一箭完成，游戏已关闭；看到箭`或`修复一箭完成，游戏已关闭；未看到箭`。Codex只读日志对账`SENT -> RESULT(FIRED)`、`projectileCount > 0`和失败堆栈；玩家对同一箭的观察提供可见证据。未完成该对账前不请求其他测试。
-- [ ] 一箭日志确认后，再补无箭/低蓄力/多箭、非弓 `BYPASS`及完整阶段7A/8回归。
+- [x] 最小修复：删除`ProjectileDirectionHook`，`ProjectileMixin`直接调用`AimActionContext.rotateProjectileDirection(...)`，保留`Args 0..2`映射；递归子包包隔离RED/GREEN与mutation-sensitive测试、独立复审、最终83套件/461项、双端编译、JAR结构和安装哈希均通过。`014f7d7` scoped re-review确认两项发现均已修复且无新破坏；新增测试只改变测试证据，重建JAR保持字节级不变，当时安装SHA-256为`82C147FE...C4F9CEF`。
+- [x] 包隔离修复后玩家已看见箭，并确认移动、低蓄力、无箭行为正常；日志有`FIRED`，移动`FIRED`包含非零hidden offset。弓自带减速按释放瞬间真实速度参与精度是用户接受的设计，不补偿。
+- [ ] 多箭、完整Stage7A/8回归、断线/replay/网络条件与专服验收；上述基础证据不能升级为整阶段通过。
 
-### 9C：其他原版动作与适配边界（待 9B 验证后）
+### 9C-1：exact原版三叉戟普通投掷（原子候选已构建安装，待玩家/专服）
 
-- [ ] 弓以外的三叉戟在释放瞬间采样；激流推进单独评估，不能冒充普通弹道。
+- [x] 协议升级为major`1` / minor`3`；bit 11 `TRIDENT_RELEASE`同时加入`STAGE9C_TRIDENT`广告与`STAGE9C_REQUIRED` required bundle，`COUNTER_STOP_SOUND`仍optional，`PROJECTILE_USE`仍关闭。
+- [x] 共享`ReleaseUseItemClassifier`仅把正在使用的exact原版`TridentItem`且不存在任意spin-attack effect时分类为普通投掷；Riptide/激流等任意spin effect、`TridentItem`子类、非使用状态整次`BYPASS`。
+- [x] exact普通三叉戟复用Stage9B既有FIFO/actionId、同hand与`ItemStack`身份/组件重验、`reserve -> remember -> send -> local release -> commit`、raw guard、replay缓存与一次原版release。
+- [x] 保持原版`TridentItem.releaseUsing -> spawnProjectileFromRotation -> shootFromRotation -> Projectile.shoot(DDDFF)`；只旋转uncertainty前方向参数0～2，不改蓄力门槛、速度、uncertainty、耐久、附魔、统计、声音或实体构造。
+- [x] 最终源码提交`e2a0db2`已通过整树review/fix；fresh clean build为89套件/503项、0 fail/error/skip，双编译实际执行；JAR `610,256`字节、SHA-256 `DAB6E6FAB84E0FF862A13329560D9D3D9A3132403E3C835B5F06BAD72CEDE2F8`、344条目、0嵌套、common客户端引用0。
+- [x] 2026-08-18 旧`82C147FE...C4F9CEF`安装包已归档到`../旧版/2026-08-18--Stage9C1-Stage11A安装前-82C147FE/`并验hash；combined JAR已安装，构建/安装大小与hash一致，活动MyGO JAR为1，Codex未启动游戏。
+- [ ] 生存静止/移动普通投掷、低蓄力、临界损坏、创造、Loyalty、Riptide有效/无效环境、marker/日志和专服验收。
+
+### 9C：其他原版动作与适配边界（9C-1以外仍待后续授权）
+
+- [x] 9C-1 exact原版三叉戟普通投掷在释放瞬间采样；激流/spin effect与子类明确`BYPASS`，玩家/专服证据仍按上节未勾选。
 - [ ] 雪球、末影珍珠和类似即时投射物在实际使用时采样。
 - [ ] 弩在实际发射瞬间采样，而不是装填完成时采样。
 - [ ] `use / useOn / releaseUsing / finishUsing` 读取同一动作上下文。
@@ -330,12 +342,13 @@
 - [x] 给现有中心点绘制路径接入持久化开关；关闭动态四臂后仍可独立显示。
 - [x] 在第一人称正常 HUD场景实现 CS准心替换原版四臂；第三人称、观察者、F3三维准心及原版要求回退时保留原版/隐藏 fallback。
 - [x] 实现 Style 2 动态分离、Style 3 完全动态、Style 4 静态、Style 5 Legacy action pulse。
-- [x] 配置 format升级到 v2，加入长度、粗细、间距、T型、中心点尺寸、ARGB颜色、边框和边框粗细的严格迁移/校验。
+- [x] 配置 format顺序迁移到 v3，保留长度、粗细、间距、T型、中心点尺寸、ARGB颜色、边框和边框粗细的严格迁移/校验；v2 client只补缺失的outline默认，gameplay v2只升级版本。
 - [x] 保留原版攻击冷却指示器的位置与判定，CS外观配置不进入隐藏随机或服务端玩法结算。
 - [x] 原版准心动态扩散开关只控制显示，不能把已协商的 `FULL` 玩法降级。
 - [x] 首轮菜单实现框线开关、完整大小显示和粗细。
-- [ ] 在菜单中实现框线、marker和CS准心的自由颜色/透明度编辑；当前颜色精确编辑为 JSON-only。
-- [x] 点击标记开关和持续时间继续可配置；颜色编辑暂留 JSON。
+- [x] 在菜单中实现五个精确颜色：CS主体/中心点、CS边框、目标框、成功marker、失败marker；输入严格为`#AARRGGBB`，覆盖完整32位ARGB。
+- [x] 五个编辑器保留非法raw文本与上一合法draft的隔离；只有合法值更新预览，Done受门禁；Cancel/Esc/外部换屏/保存失败完整回滚，Reset-then-Cancel回到打开快照，Reset-then-Done保存默认值。
+- [x] style/boolean toggle与颜色输入重建保留滚动；提交`e2a0db2`把scroll恢复与颜色焦点恢复解耦，不把旧颜色焦点/光标/选区错误恢复给toggle路径。
 - [x] 基础菜单加入 CS开关、style、长度/粗细/gap、T型、中心点、边框、提示音开关和音量。
 - [x] 用原版组件实现首轮菜单壳、客户端外观页和玩法页。
 - [x] 客户端外观子集即时预览并保存；取消、Esc 或外部换屏会回滚未保存预览。
@@ -344,9 +357,10 @@
 - [x] Mod Menu 只作为 `compileOnly + suggests` 可选入口，不成为强依赖或捆绑内容。
 - [ ] 增加不依赖 Mod Menu 的独立游戏内入口。
 - [ ] 实现连接中玩法重配置、revision 更新与安全重握手。
-- [ ] 把全部颜色/透明度和其余高级参数接入菜单。
+- [ ] 把上述五色之外的其余高级参数接入菜单。
 - [ ] 验收第一/第三人称、观察者、隐藏 HUD、F3、不同 GUI Scale、FOV、分辨率和渲染后端。
-- [x] 完成合并候选最终自动验证：同一合并树 83 个套件、456 项测试全部通过；客户端与 common 双编译成功。
+- [x] Stage11A与Stage9C-1原子候选最终自动验证：提交`e2a0db2`，同一合并树89个套件、503项测试全部通过；客户端与common双编译实际执行；combined JAR结构/归档/安装门禁通过。
+- [ ] 玩家确认五色实际渲染、`00/80/FF` alpha（尤其3D目标框）、非法输入隔离、完整rollback、重启持久化、攻击指示器/fallback、鼠标焦点/滚动与resize。
 
 完成定义：用户最初要求的所有开关和 CS 准心外观均可在游戏内配置。
 
@@ -396,4 +410,4 @@
 
 ## 当前下一步
 
-阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 中，CS准心/菜单、急停提示音、左右键和挖掘简测正常；exact原版弓首轮与release事务修复后的三箭复验均不出箭。诊断JAR `6A533493...603041`已在`VANILLA_RELEASE`确认`ProjectileDirectionHook`违规置于Mixin定义包并触发`IllegalClassLoadError`，现已归档。当前安装的是删除该helper的包隔离修复候选：递归子包硬化提交`014f7d7`已通过scoped re-review（两项发现均已修复且无新破坏）；最终83套件/461项、双端编译，新增测试只改变测试证据，重建JAR保持字节级不变，唯一JAR SHA-256 `82C147FE...C4F9CEF`，构建/安装哈希一致、活动MyGO JAR为1个且无需重新安装；自动证据不等于弓可用。当前下一步仅按`TESTING_GUIDE.md`：F3开启、完全静止、exact原版弓满蓄力射1箭、保存并完全退出，回复`修复一箭完成，游戏已关闭；看到箭`或`修复一箭完成，游戏已关闭；未看到箭`。Codex只读日志对账`SENT -> RESULT(FIRED)`、`projectileCount > 0`和失败堆栈；玩家对同一箭的观察提供可见证据。专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex不启动游戏。
+阶段 2～7A 的既有验收与 Stage8E“核心简测可行、完整回归未完成”的边界不变。Stage9B包隔离修复后的基础弓路径已有玩家/日志证据：看见箭，移动、低蓄力、无箭正常，移动`FIRED`含非零offset；弓自带减速按真实速度参与精度，不补偿。当前安装的是代码 HEAD `e2a0db2` 的 Stage9C-1/11A原子候选：协议1.3/bit11、exact普通三叉戟与任意spin/子类`BYPASS`、config v3与五个严格`#AARRGGBB`事务编辑器、滚动修复均已通过89套件/503项、双编译、JAR结构、归档和安装门禁；combined JAR为`610,256`字节、SHA-256 `DAB6E6FA...CEDE2F8`，活动MyGO JAR为1。当前下一步只按`TESTING_GUIDE.md`完成一批combined玩家测试并完全退出；三叉戟、颜色、alpha、rollback、鼠标滚动/焦点、完整有序回归和专服仍未验收。Codex不启动游戏。

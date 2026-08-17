@@ -1,7 +1,7 @@
 # MyGO 26.2 Fabric 动作入口勘察
 
 > 勘察日期：2026-08-06
-> 状态：2026-08-06只读勘察已完成；第15节记录Stage8实现冻结，第16节记录Stage9B exact原版弓源码、两轮实机失败与2026-08-17阶段化诊断。`VANILLA_RELEASE`堆栈已确认`ProjectileDirectionHook`违规位于Mixin定义包并触发`IllegalClassLoadError`；当前安装删除该helper的包隔离修复候选，递归子包硬化提交`014f7d7`已通过scoped re-review，最终83套件/461项且重建玩法JAR保持字节级不变、无需重新安装。唯一下一步是F3开启、完全静止、exact原版弓满蓄力一箭、保存并完全退出，回复`修复一箭完成，游戏已关闭；看到箭`或`修复一箭完成，游戏已关闭；未看到箭`。Codex只读日志对账`SENT -> RESULT(FIRED)`、`projectileCount > 0`和失败堆栈；玩家对同一箭的观察提供可见证据。源码、自动测试、安装与玩家/专服验收继续分层记录。
+> 状态：2026-08-06只读勘察已完成；第15节记录Stage8，第16节保留Stage9B形成、失败、诊断与包隔离修复历史，第17节记录当前Stage9C-1。Stage9B基础弓路径已有玩家/日志证据；HEAD`e2a0db2`的Stage9C-1/11A combined候选已构建、归档并安装。当前下一步只按`TESTING_GUIDE.md`执行combined玩家批次；源码、自动测试、安装与玩家/专服验收继续分层记录。
 > 目标版本：Minecraft `26.2`、Fabric Loader `0.19.3`、Fabric API `0.156.0+26.2`、Loom `1.17.17`。
 
 ## 1. 结论摘要
@@ -718,5 +718,37 @@ ensureHasSentCarriedItem()
 - 2026-08-17三箭复验仍全部无法出箭；日志中`action=0..8`九次release均被服务端接受并连续推进，却全部为`INTERNAL_ERROR`、`projectiles=0`。这排除了客户端未发、capability、action sequence和前置状态拒绝，把故障收窄到服务端真实release同步事务内部。
 - 历史诊断候选只增加`STATE_CHECK / AIM_RESOLUTION / CONTEXT_OPEN / VANILLA_RELEASE / SCOPE_COUNT / SCOPE_CLOSE / RESULT_BUILD`阶段与完整异常堆栈；其`VANILLA_RELEASE`堆栈确认`ProjectileDirectionHook`作为普通helper位于`mygo.mixins.json`定义包并触发`IllegalClassLoadError`。原`6A533493...603041`JAR已归档。
 - Task 1最小修复删除`ProjectileDirectionHook`，`ProjectileMixin`改为直接调用公开`AimActionContext.rotateProjectileDirection(...)`；`Args 0..2`映射、owner/计数、协议、payload、capability、authority、缓存、replay、随机化与BYPASS均未变。`MixinPackageIsolationTest`的RED明确命名该helper，GREEN从配置允许集合递归拒绝定义包及其子包中额外顶层、内部或普通类。递归子包硬化提交`014f7d7`的scoped re-review确认两项发现均已修复且无新破坏。
-- 当前修复候选最终全量构建为83套件/461项、`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均执行；新增测试只改变测试证据，重建玩法JAR保持字节级不变，仍为唯一non-sources `586,096`字节JAR、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`，328条目、0嵌套JAR、common客户端引用为0，无需重新安装。旧诊断包已先归档，当前精确安装路径的大小/哈希与构建一致，活动MyGO JAR为1个；Codex没有启动游戏。
-- 唯一实机下一步为F3开启、完全静止、exact原版弓满蓄力松开一箭，保存并完全退出，回复`修复一箭完成，游戏已关闭；看到箭`或`修复一箭完成，游戏已关闭；未看到箭`；随后只读对账`SENT -> RESULT(FIRED)`、`projectileCount > 0`与失败堆栈，玩家对同一箭的观察提供可见证据。在此之前不把自动证据或安装写成弓已修复，也不请求其他测试。
+- 2026-08-17当时的修复候选最终全量构建为83套件/461项、`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均执行；新增测试只改变测试证据，重建玩法JAR保持字节级不变，仍为唯一non-sources `586,096`字节JAR、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`，328条目、0嵌套JAR、common客户端引用为0。旧诊断包已先归档，当时安装路径的大小/哈希与构建一致，活动MyGO JAR为1个；Codex没有启动游戏。
+- 当时授权的一箭测试后来已经完成并产生玩家可见/日志证据；当前操作入口已由第17节与`TESTING_GUIDE.md`的combined批次取代。
+
+## 17. Stage 9C-1 exact原版三叉戟普通投掷冻结（2026-08-18）
+
+本节覆盖第16节末尾的旧“唯一一箭”操作状态，但不改写其历史失败、诊断与修复证据。包隔离修复后，玩家已看见箭并确认移动、低蓄力、无箭正常；日志有`FIRED`，移动释放含非零hidden offset。弓自带使用减速仍按释放瞬间真实速度决定精度，用户接受该设计，不补偿。完整弓有序回归和专服仍未完成。
+
+### 17.1 26.2 exact原版调用链与接管范围
+
+普通三叉戟原版链冻结为：
+
+```text
+TridentItem.releaseUsing(...)
+  -> Projectile.spawnProjectileFromRotation(...)
+  -> projectile.shootFromRotation(...)
+  -> Projectile.shoot(DDDFF)
+```
+
+- `ReleaseUseItemClassifier`由client policy、server raw guard和custom receiver共同使用。只有`isUsingItem()`且runtime class严格等于原版`TridentItem.class`、同时`EnchantmentHelper.has(..., TRIDENT_SPIN_ATTACK_STRENGTH)`为false时返回`TRIDENT_THROW`。
+- 任意spin-attack effect（含Riptide/激流）、`TridentItem`子类、非使用状态都返回`BYPASS`。分类只检查effect存在性，不读取或消费spin strength/RNG。
+- 协议为major`1` / minor`3`，`TRIDENT_RELEASE`固定bit 11并同时加入广告与required bundle。`COUNTER_STOP_SOUND`仍optional，`PROJECTILE_USE`仍关闭；缺三叉戟位的gameplay-enabled旧端点不能静默进入`FULL`。
+
+### 17.2 唯一release事务与服务端执行
+
+- exact普通三叉戟复用Stage9B的共享`END_CLIENT_TICK` FIFO、全局actionId、authority identity、同hand/同一`ItemStack`对象身份及组件重验，以及`reserve -> remember -> send -> local release -> commit`顺序。send前失败cancel/forget；send后失败使authority失效，不能复用actionId。
+- raw `RELEASE_USE_ITEM`只有在完整协商且当前分类为受支持release时抑制；BYPASS物品完整放行。服务端fresh attempt再次从真实玩家状态分类，只在owner-scoped`AimActionContext`中调用一次原版`releaseUsingItem()`；replay只回缓存，异常清use/context并缓存终态。
+- 公共投射物Mixin和Stage9B不变：只旋转`Projectile.shoot(DDDFF)`进入vanilla uncertainty之前的方向参数0～2，只有context owner与projectile owner对象身份相同才应用。power、uncertainty、投射物构造、蓄力阈值、耐久、附魔、统计、声音和其他原版side effects保持原链。
+- `projectileCount > 0`才结算`FIRED`并显示一个基础初始方向marker；低于10 tick的普通三叉戟不生成投射物时为`NOT_FIRED / projectileCount=0`且不画marker。Riptide/spin与子类BYPASS不得生成MyGO release marker。
+
+### 17.3 自动/安装证据与玩家边界
+
+- 最终代码HEAD为`e2a0db2d7d09ac667d59d2cdb14999b5e093080b`；整树review finding已经修复。fresh clean build为89 suites / 503 tests / 0 failure/error/skip，`compileJava`和`compileClientJava`实际执行，`MixinPackageIsolationTest` 2/2。
+- 唯一playable JAR为610,256字节、SHA-256 `DAB6E6FAB84E0FF862A13329560D9D3D9A3132403E3C835B5F06BAD72CEDE2F8`、344条目、0 nested，common-client refs为0。旧`82C147FE...C4F9CEF`包已于2026-08-18归档；combined JAR的build/installed大小和hash一致，活动MyGO JAR为1，Codex未启动游戏。
+- 生存静止/移动、低蓄力、临界损坏、创造、Loyalty、Riptide有效/无效环境、marker、鼠标可见反馈、replay/断线和专服仍必须按`TESTING_GUIDE.md`玩家验收；自动测试和安装不能替代。

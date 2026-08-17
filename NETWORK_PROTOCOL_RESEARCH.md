@@ -1,6 +1,6 @@
 # MyGO 26.2 Fabric 网络与运行模式勘察
 
-> 勘察/冻结日期：2026-08-06；阶段 5 更新：2026-08-07
+> 勘察/冻结日期：2026-08-06；阶段 5 更新：2026-08-07；Stage 9C-1/11A 更新：2026-08-18
 > 目标：Fabric API `0.156.0+26.2`、networking API
 > `6.3.3+72073ef09e`、Loader `0.19.3`。
 > 边界：基于本地依赖源码/字节码与静态构建；没有启动客户端或专服。
@@ -14,7 +14,7 @@ MyGO 在 Fabric `CONFIGURATION` 阶段完成强制握手和服务器玩法配置
 `isDedicatedServer()` 或 `hasSingleplayerServer()` 分叉。服务器玩法开启时没有
 MyGO 配置通道即在进入世界前断开；玩法关闭时允许普通客户端进入。
 
-当前协议 major/minor 为 `1.0`：
+阶段4最初冻结时协议 major/minor 为 `1.0`；当前 Stage9C-1 已升级到`1.3`，精确bundle见第9节。以下协商原则保持不变：
 
 - major 必须相同；
 - 同一 major 的 envelope 保持可解码；
@@ -122,8 +122,7 @@ client packetProcessor 线程执行，阶段 5 的精度/epoch receiver 可直�
   白点/红叉和急停音全部关闭。
 - `DISABLED`：完全使用原版行为与原版准心。
 - 普通客户端不能用本地外观开关把专服的 `FULL` 玩法降级；外观开关只影响显示。
-- 当前只声明 `TARGET_REGION_PREVIEW`。左击、右键、挖掘、投射物、标记和提示音
-  能力均未声明，不能误写成已实现。
+- 本节形成时只声明 `TARGET_REGION_PREVIEW`；这是阶段4历史状态，不是当前capability清单。当前Stage9C-1 exact bundle见第9节。
 
 ## 6. 配置所有权和失败策略
 
@@ -167,3 +166,27 @@ AuthorityBoundaryS2C(configRevision, authorityEpoch)
 - 本阶段只同步精度诊断的 epoch，握手 session seed 保持不变。真实动作启用前必须把 seed、
   action 序列与 epoch 做成同一原子 boundary，并为新增强制 PLAY payload 增加正式 capability/minor
   门禁；当前开发候选要求客户端和服务器使用同一 JAR。
+
+## 9. Stage 9C-1 / Stage 11A 当前协议冻结（2026-08-18）
+
+### 9.1 协议1.3与原子能力束
+
+- 当前`MyGoProtocol`为major`1` / minor`3`。`TRIDENT_RELEASE`是bit 11（`1L << 11`）；`STAGE9C_TRIDENT = STAGE10_COUNTER_STOP_SOUND.with(TRIDENT_RELEASE)`，`STAGE9C_REQUIRED = STAGE9_REQUIRED.with(TRIDENT_RELEASE)`。
+- `COUNTER_STOP_SOUND`保持optional；`PROJECTILE_USE`继续不广告。gameplay enabled时，服务端offered或客户端supported缺少`STAGE9C_REQUIRED`任一位都必须拒绝，不允许以旧1.2/v2端点静默进入`FULL`。
+- release attempt/result envelope、payload字段、全局actionId/FIFO、authority identity、revision/epoch、exact replay与已有channel均保持不变；本批只在既有release路由中增加exact普通三叉戟分类与bit门禁。
+
+### 9.2 exact普通三叉戟与BYPASS对称
+
+- client policy、server raw guard和custom receiver使用同一个`ReleaseUseItemClassifier`：正在使用、runtime class精确为原版`TridentItem`且不存在任意`TRIDENT_SPIN_ATTACK_STRENGTH` effect时，才进入`TRIDENT_RELEASE`。
+- Riptide/激流及任意spin effect、`TridentItem`子类、非使用状态完整`BYPASS`。raw guard与custom execution必须保持该对称；不能抑制一个服务端不会执行的vanilla release。
+- fresh request仍先过`FULL`、capability、channel、revision/epoch与全局action admission；服务端从自身玩家状态重新分类并执行一次原版release。replay只返回缓存结果，不再次生成投射物或消耗物品。
+
+### 9.3 Config v3不改变authority
+
+- Stage11A把on-disk config顺序迁移到v3，并给客户端外观页增加五个严格`#AARRGGBB`编辑器；这些字段仍只属于`mygo-client.json`和`runtime.applyAppearance`，不进入gameplay payload、server capability或隐藏随机。
+- v2 handshake携带的gameplay JSON在当前1.3/v3实现中按迁移/版本门禁处理，不能把旧格式当作当前wire identity。客户端外观preview/rollback完全本地，不得改变`FULL / VISUAL_ONLY / DISABLED`判定。
+
+### 9.4 当前证据边界
+
+- HEAD`e2a0db2`的fresh clean build为89 suites / 503 tests / 0 failure/error/skip，双编译实际执行；common-source client refs为0，JAR无nested dependency。combined JAR已归档旧包并安装匹配，但Codex未启动游戏。
+- 上述证明codec、capability、分类、类加载与自动生命周期；不证明普通三叉戟、Riptide/subclass BYPASS、断线/replay、客户端-only或专服运行时。它也不证明五色、alpha、rollback和鼠标交互的玩家可见结果。

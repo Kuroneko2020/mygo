@@ -15,17 +15,23 @@ MyGO 把 CS 风格的“速度决定精度”规则应用到 Minecraft 的通用
 
 阶段 8A～8D 的普通左键、实体攻击和连续挖掘基线已经构建并安装；用户随后实机确认右键回归、当前块锁定和未挖完换目标正常，但发现普通生存成功挖掉一块后，下一块仍有可感知停顿。阶段 8E 已在该基线上加入“无感连续挖掘流水线”：限定路径中有意取消原版生存成功破坏后的 5 tick 间隔，并至多预测启动下一块。用户已做一次简短实机检查，确认核心连续挖掘手感“完全可行”；但尚未执行测试指南中的完整长序列、创造/清理/左右键回归与事后日志对账。下列“已实现”只表示源码或已有证据对应的层级，不把这次简测扩大为整阶段实机验收：
 
+2026-08-18，Stage 9C-1 exact原版三叉戟普通投掷与 Stage 11A 五色菜单已形成一份**原子候选**。代码 HEAD 为 `e2a0db2d7d09ac667d59d2cdb14999b5e093080b`（文档中使用短提交 `e2a0db2`）；最终整树 review 的唯一 Important 滚动问题已由该提交关闭。fresh `clean build --rerun-tasks` 实际执行 `compileJava` 与 `compileClientJava`，解析全部 XML 得到 89 个套件、503 项测试、`0 failures / 0 errors / 0 skipped`。唯一 playable JAR 为 `610,256` 字节、SHA-256 `DAB6E6FAB84E0FF862A13329560D9D3D9A3132403E3C835B5F06BAD72CEDE2F8`、344 条目、0 嵌套 JAR、common 源客户端引用 0；`MixinPackageIsolationTest` 2/2 通过。
+
+安装前两次只读 CIM 门禁均确认 `PCL2.exe` 与目标实例/Minecraft client Java 进程为 0。旧安装包（`586,096` 字节、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`）已复制并校验到 `../旧版/2026-08-18--Stage9C1-Stage11A安装前-82C147FE/mygo-0.1.0.jar`；combined JAR 已一次性安装到命名测试实例，安装大小/哈希与构建一致，`mods` 下活动 `mygo*.jar` 恰为 1。Codex 未删除旧包、未启动 Minecraft。
+
+Stage 9B 的旧“一箭阻断”已经由玩家与日志共同解除：玩家已看见修复后的箭，并确认移动、低蓄力和无箭行为正常；日志包含 `FIRED`，且移动释放有非零 hidden offset。弓使用时原版自带减速仍按**释放瞬间真实速度**决定精度，用户接受这一设计，不做速度补偿。Stage 9C-1 将协议升级为 `1.3`，以 bit 11 的 `TRIDENT_RELEASE` 原子加入 required bundle；只接管正在使用的 exact 原版 `TridentItem` 普通投掷，任意 spin-attack effect（含 Riptide/激流）、`TridentItem` 子类和非使用状态完整 `BYPASS`。Stage 11A 将 config 升级到 v3，并在菜单中实现 CS主体/中心点、CS边框、目标框、成功marker、失败marker五个严格 `#AARRGGBB` 编辑器及事务预览/保存/回滚；`e2a0db2` 还修复 style/boolean toggle 重建后滚动位置归零。以上三叉戟、五色、alpha、rollback、鼠标焦点/滚动及专服行为仍待玩家/专服验收，不能从自动测试或安装外推。
+
 Stage 9B / 10 / 11 已合并为一份 **Fabric 26.2 首轮候选**。该候选此前的最终 `clean build` 执行了 83 个测试套件、456 项测试，`0 failures / 0 errors / 0 skipped`，`compileJava` 与 `compileClientJava` 均成功；玩法 JAR 为 `581,496` 字节，SHA-256 为 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，无嵌套 JAR。随后安装并完成的首轮玩家检查不能记为整批通过：CS 准心与菜单、急停提示音、左右键和挖掘简测均正常，但精确原版弓无论静止还是移动都无法射出箭，因此 Stage 9B 玩家验收失败。
 
 旧候选的 `latest.log` 显示会话进入 `FULL`、`revision=1`、`caps=0x7ef`，且没有 release 异常；但当时 F3 关闭，日志中没有 `MYGO_RELEASE SENT/RESULT`，所以这些信息不能定位失败发生在客户端发送、服务端结算还是结果回传层。release事务修复随后把本地释放延后到自定义包 `send` 成功之后；修复源码提交为`a6c3fa8cf157bded178d699bc0f68e7876812bc8`，其JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`。
 
 2026-08-17 用户完成三箭聚焦复验，三箭仍全部无法射出。该会话实际记录了连续的`action=0..8`，九次均被服务端接受、`expectedNext=1..9`，但全部结算为`INTERNAL_ERROR`且`projectiles=0`。阶段化诊断随后闭合根因：在`VANILLA_RELEASE`中，`Projectile.shoot`的Mixin handler直接加载位于`mygo.mixins.json`定义包内的普通`ProjectileDirectionHook`，触发`IllegalClassLoadError`。诊断JAR `6A533493...603041`已作为历史证据归档，不再是当前安装候选。
 
-当前安装的是Task 1提交`f6e1f31cc3dc4249bc901dd36782ae75d90ef349`的包隔离**修复候选**：删除`ProjectileDirectionHook`，让`ProjectileMixin`直接调用公开的`AimActionContext.rotateProjectileDirection(...)`，且`MixinPackageIsolationTest`以明确的RED断言命名该helper并递归禁止定义包及其子包出现未登记类；`Args`仍只读写`0..2`，协议和玩法范围未扩张。递归子包硬化提交`014f7d7dd0b30d6d73c4c2b2e176f0148c5dabb3`已完成，scoped re-review确认两项发现均已修复且无新破坏。最终全量构建为83套件/461项、`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均实际执行；新增测试只改变测试证据，重建玩法JAR保持字节级不变，仍为`586,096`字节、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`，328条目、0嵌套JAR、common源码客户端引用为0，因此无需重新安装。安装前目标Minecraft/PCL2进程为0；旧诊断包已归档到`../旧版/2026-08-17--Stage9B-Mixin包隔离修复前诊断候选-6A533493/`，修复候选已复制到命名测试实例，构建/安装大小与SHA-256一致，活动MyGO JAR为1个。Codex没有启动游戏。自动证据与复制安装均不证明弓已在游戏内修复；唯一下一步是F3开启、完全静止、exact原版弓满蓄力释放一次、保存并完全退出，然后回复`修复一箭完成，游戏已关闭；看到箭`或`修复一箭完成，游戏已关闭；未看到箭`。Codex只读日志对账`MYGO_RELEASE SENT -> RESULT(FIRED)`、`projectileCount > 0`和失败堆栈；玩家对同一箭的观察提供可见证据。
+2026-08-17 当时安装的 Task 1 包隔离修复候选提交为`f6e1f31cc3dc4249bc901dd36782ae75d90ef349`：删除`ProjectileDirectionHook`，让`ProjectileMixin`直接调用公开的`AimActionContext.rotateProjectileDirection(...)`，且`MixinPackageIsolationTest`以明确的RED断言命名该helper并递归禁止定义包及其子包出现未登记类；`Args`仍只读写`0..2`，协议和玩法范围未扩张。递归子包硬化提交`014f7d7dd0b30d6d73c4c2b2e176f0148c5dabb3`已完成，scoped re-review确认两项发现均已修复且无新破坏。最终全量构建为83套件/461项、`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均实际执行；新增测试只改变测试证据，重建玩法JAR保持字节级不变，仍为`586,096`字节、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`，328条目、0嵌套JAR、common源码客户端引用为0。安装前目标Minecraft/PCL2进程为0；旧诊断包已归档，修复候选已复制到命名测试实例，构建/安装大小与SHA-256一致，活动MyGO JAR为1个。Codex没有启动游戏。当时仅授权的一箭测试后来已经完成并转化为上方 Stage 9B 玩家证据；本段哈希继续作为历史记录，不代表当前安装包。
 
-- Stage 9B 只竖切精确原版 `BowItem` 的松开释放：协议为 major `1` / minor `2`，Stage 9 required 能力新增 `RELEASE_USE`，而 `PROJECTILE_USE` 仍关闭。弩、三叉戟、食物、模组弓及其他非精确原版弓整次 `BYPASS`。只有服务端实际观察到 `projectileCount > 0`、结算为 `FIRED` 时才显示一次基础隐藏初始方向白点；低蓄力、无箭和 `NOT_FIRED` 不显示白点或红叉。
+- 当前协议为 major `1` / minor `3`。Stage 9C required 在 Stage 9B 的 `RELEASE_USE` 基础上原子增加 bit 11 `TRIDENT_RELEASE`，`COUNTER_STOP_SOUND` 仍 optional，`PROJECTILE_USE` 仍关闭。exact 原版 `BowItem` 与 exact 原版普通 `TridentItem` release 共享原有 FIFO/actionId、一次原版释放和投射物方向 hook；任意 spin/Riptide、三叉戟子类、弩、食物和其他未接管物品完整 `BYPASS`。
 - Stage 10 在服务端维护“完全松键、只受可预测地面摩擦”的 ghost：仅当真实玩家因连续可解释的自身推动武装、有效反向操作使实际速度至少早一个服务器 tick 进入精准区时发送一次成功事件。自然停车、ghost 同 tick 到阈值、碰撞/外力、空中、载具、落地残留和未知物理均静默。`COUNTER_STOP_SOUND` 只作为 optional capability 广告；客户端仅按本地开关与音量播放 `minecraft:ui.button.click`，不广播给附近玩家。
-- Stage 11 源码候选把客户端配置升级为 format v2，加入 CS Style 2～5、基础外观菜单、急停音开关/音量与纯客户端渲染核心。自由颜色编辑仍只支持关闭游戏后编辑 JSON；独立于 Mod Menu 的入口、连接中玩法热重配和完整视觉矩阵仍未完成。CS 渲染必须保留原版攻击冷却指示器，并在第三人称、观察者、F3 三维准心等不适用场景走原版/隐藏 fallback。
+- Stage 11A 源码候选把客户端配置升级为 format v3，五个持久化颜色已接入菜单并严格使用 `#AARRGGBB`；合法值才更新预览，非法 raw 输入与上一合法 draft 隔离，Done 门禁和 Cancel/Esc/外部换屏/保存失败完整回滚已由自动测试覆盖。独立入口、连接中玩法热重配和其余高级参数仍未完成；五色实际渲染、alpha、rollback、鼠标滚动/焦点、攻击指示器与 fallback 仍需玩家验收。
 
 - [x] 26.2 Fabric 工程骨架
 - [x] 纯 Java 精度参数与校验
@@ -97,13 +103,12 @@ Stage 9B / 10 / 11 已合并为一份 **Fabric 26.2 首轮候选**。该候选�
 - [ ] Stage 9B / 10 / 11 完整单人有序验收、日志对账与专服验收
 
 配置保存在 `config/mygo-gameplay.json` 与 `config/mygo-client.json`。安装 Mod Menu 后可从
-游戏内打开当前有限菜单：客户端外观项即时预览并保存；本地玩法项只暂存给下一次完整
+游戏内打开当前菜单：客户端外观项即时预览并保存；本地玩法项只暂存给下一次完整
 启动，不会热改当前会话的配置 revision。当前尚无连接中玩法热重载和不依赖 Mod Menu 的
-独立入口，未装 Mod Menu 时仍可关闭游戏后编辑 JSON；CS/marker/框线颜色当前也只能通过 JSON
-精确编辑。**当前已安装包隔离修复候选**保持 major `1` / minor `2`与既有玩法不变，并保留既有七阶段诊断：Stage 9 required 集合在既有 Stage 8 bundle上
-原子加入 `RELEASE_USE`，另广告 optional `COUNTER_STOP_SOUND` 和诊断能力；`PROJECTILE_USE`不广告。
-旧端点缺少 Stage 9 required 位时不能静默进入 `FULL`。阶段 7A普通右键、阶段 8普通左键/挖掘
-与 Stage 9B exact `BowItem` release共用真实权威结算和全局动作顺序，其他复杂物品保持各自
+独立入口；Stage 11A 的五个颜色可在菜单中按严格 `#AARRGGBB` 编辑，其他尚未接入的高级参数仍需关闭游戏后编辑 JSON。**当前 installed combined 候选**使用 major `1` / minor `3`：Stage 9C required 集合在既有 Stage 9 bundle 上
+原子加入 `TRIDENT_RELEASE`，另广告 optional `COUNTER_STOP_SOUND` 和诊断能力；`PROJECTILE_USE`不广告。
+旧端点缺少 Stage 9C required 位时不能静默进入 `FULL`。阶段 7A普通右键、阶段 8普通左键/挖掘、
+Stage 9B exact `BowItem` release 与 Stage 9C-1 exact普通 `TridentItem` release 共用真实权威结算和全局动作顺序，其他复杂物品保持各自
 `BYPASS`。F3 开启时，右键写
 `MYGO_ACTION v=1`，左键/挖掘写
 `MYGO_PRIMARY v=1 event=SENT/RESULT/MINING_END`，流水线候选另记录 predecessor、预测目标与
@@ -118,8 +123,7 @@ Stage 9B / 10 / 11 已合并为一份 **Fabric 26.2 首轮候选**。该候选�
 26.2 动作接入证据见
 [`ACTION_ENTRY_RESEARCH.md`](ACTION_ENTRY_RESEARCH.md)，网络生命周期与专服边界见
 [`NETWORK_PROTOCOL_RESEARCH.md`](NETWORK_PROTOCOL_RESEARCH.md)。Stage 8E 仍只有一次核心连续挖掘
-简测，完整回归尚未完成。Stage 9B / 10 / 11 首轮安装候选已经实机暴露 exact原版弓完全无法射箭的阻断问题；其他已观察项目正常不能把整批升级为通过。除精确原版弓外，
-弩、三叉戟、即时/持续使用物品、一般复杂右键及特殊左键物品仍按各自策略 `BYPASS`，不能从
+简测，完整回归尚未完成。Stage 9B 的箭可见、移动/低蓄力/无箭与日志 `FIRED` 证据已经形成，但完整有序回归与专服仍未完成。Stage 9C-1/11A combined 候选虽已构建、归档并安装，三叉戟普通投掷/激流与子类 `BYPASS`、五色和 alpha、事务 rollback、鼠标滚动/焦点以及专服行为仍必须按测试指南实机验证；不能从
 自动测试外推玩家手感、专服行为或模组兼容性。
 
 ## 构建

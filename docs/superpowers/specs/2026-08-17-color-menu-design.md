@@ -14,7 +14,7 @@
 
 每项使用严格的 `#AARRGGBB` 文本输入；`AA` 就是透明度，不再增加一套重复的透明度滑块。合法修改即时更新色块和 live 客户端外观，Done 原子保存，Cancel、Esc、外部换屏和保存失败沿用现有完整回滚语义。
 
-本批不增加独立于 Mod Menu 的入口，不实现连接中玩法热重载，不修改玩法配置、隐藏准心、随机算法、网络协议、capability 或 revision。也不把中心点、框线粗细、标记形状等其他高级参数顺带纳入。
+本批不增加独立于 Mod Menu 的入口，不实现连接中玩法热重载，不修改玩法语义、隐藏准心、随机算法、capability 或 revision。由于当前 `ConfigFormat.CURRENT_VERSION` 同时约束客户端磁盘配置、玩法磁盘配置和握手中的 gameplay JSON，配置 v3 会与同批 Stage 9C-1 的协议 `1.3` 原子发布；不能把它描述成 wire 无变化。旧端点缺少新的 Stage 9C required bundle 时不能进入当前 `FULL`。也不把中心点、框线粗细、标记形状等其他高级参数顺带纳入。
 
 ## 方案选择
 
@@ -67,7 +67,7 @@ colorArgb, outline, outlineColorArgb, outlineThickness
 
 `ClientAppearanceConfigScreen` 额外持有五个 screen-local 编辑状态，每个状态包括 raw text、最近一次合法 ARGB 和可选错误。raw text 不进入配置 record；只有成功解析的值才能写入 `ClientAppearanceDraft`。
 
-这层状态必须跨 `rebuildWidgets()`、窗口 resize 和其他开关导致的控件重建保留，避免输入到一半时文本、焦点含义或错误被意外重置。首次打开、Reset、保存失败回滚时，统一从对应有效配置重新生成规范化字符串。
+这层状态必须跨 `rebuildWidgets()`、窗口 resize 和其他开关导致的控件重建保留，避免输入到一半时文本、焦点含义或错误被意外重置。屏幕还要保存当前聚焦的颜色字段、光标位置和选择范围，并在重建后尽力恢复同一编辑位置；首次打开、Reset、保存失败回滚时，统一从对应有效配置重新生成规范化字符串并清除旧焦点快照。
 
 可提取一个不依赖 Minecraft 的 `ArgbEditorState`，让“非法中间态不污染合法 draft”的规则可以单元测试；Minecraft 屏幕只负责焦点、渲染和调用现有 `preview()`。
 
@@ -89,7 +89,7 @@ colorArgb, outline, outlineColorArgb, outlineThickness
 - 初始内容和重建后的内容统一显示 `#AARRGGBB`。
 - 接受大小写十六进制；保存或重新打开后规范化为大写。
 - 不接受 `#RRGGBB`、`AARRGGBB`、`0xAARRGGBB`、空白、前后空格、非十六进制字符或额外字符。
-- 文本框长度上限设为 32 个字符，让常见错误形式完整留在框内并被拒绝；不能把过长粘贴静默截断成另一个恰好合法的颜色。
+- 文本框长度上限设为 32 个字符，让常见错误形式完整留在框内并被拒绝；超过 32 字符的输入可以被控件截到 32 字符，但截断后的内容必须继续作为非法文本，绝不能截成恰好合法的九字符颜色。
 
 每次文本变化按以下顺序处理：
 
@@ -115,7 +115,7 @@ colorArgb, outline, outlineColorArgb, outlineThickness
 - CS 主体与中心点继续共用 `colorArgb`；outline 开启时使用新的 `outlineColorArgb`。
 - 方块框线继续通过 `frameColor` 进入现有 line vertex；实现验收需确认所用 render pipeline 保留 alpha 混合，而不能只验证整数传递。
 - 成功点和失败叉继续分别读取 `acceptedMarkerColor`、`rejectedMarkerColor`；形状、时长、队列和权威结算语义不变。
-- `runtime.applyAppearance` 只替换客户端外观 snapshot，不发送包、不改变 FULL/VISUAL_ONLY/DISABLED 模式、不修改服务器玩法值。
+- `runtime.applyAppearance` 只替换客户端外观 snapshot，不发送包、不改变 FULL/VISUAL_ONLY/DISABLED 模式、不修改服务器玩法值；配置 format v3 与协议 1.3 的原子版本门禁由握手层负责。
 - 原版攻击冷却指示器、第三人称/观察者/F3 fallback 和隐藏 HUD 规则全部沿用 Stage 11 核心。
 
 ## 自动测试

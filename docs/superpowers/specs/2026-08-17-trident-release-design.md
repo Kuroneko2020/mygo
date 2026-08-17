@@ -41,12 +41,12 @@ BYPASS
 | 使用中物品 | 条件 | 分类 | 行为 |
 |---|---|---|---|
 | 精确 `BowItem.class` | 正在使用 | `BOW` | 保持 Stage 9B 行为 |
-| 精确 `TridentItem.class` | `getTridentSpinAttackStrength` 为有限值且 `<= 0` | `TRIDENT_THROW` | Stage 9C-1 接管 |
-| 精确 `TridentItem.class` | spin strength `> 0` 或非有限 | `BYPASS` | 激流或异常值保守走原版 |
+| 精确 `TridentItem.class` | 不含 `TRIDENT_SPIN_ATTACK_STRENGTH` effect | `TRIDENT_THROW` | Stage 9C-1 接管 |
+| 精确 `TridentItem.class` | 含任意 `TRIDENT_SPIN_ATTACK_STRENGTH` effect | `BYPASS` | 激流及自定义 spin effect 保守走原版 |
 | `TridentItem` 子类或模组自定义投掷物 | 任意 | `BYPASS` | 完整原版/模组路径 |
 | 弩、食物、盾、雪球、珍珠等 | 任意 | `BYPASS` | 不进入本阶段 |
 
-激流判断直接对齐 26.2 `TridentItem.releaseUsing` 选择推进分支所用的 `EnchantmentHelper.getTridentSpinAttackStrength(stack, livingEntity)`。只要该值选择激流分支，就必须完整 `BYPASS`；MyGO 不自行复刻“水中或雨中”“是否乘客”等后续条件。
+分类不得调用 26.2 的 `EnchantmentHelper.getTridentSpinAttackStrength(stack, livingEntity)`：该方法会读取并推进实体随机源，而原版 `TridentItem.releaseUsing` 随后还会再次求值，提前调用会改变原版随机序列，也可能在数据包自定义数值效果下得到不同分支。MyGO 改用无副作用的 `EnchantmentHelper.has(stack, EnchantmentEffectComponents.TRIDENT_SPIN_ATTACK_STRENGTH)` 做保守门禁；只要栈上存在任意 spin effect 就完整 `BYPASS`。极端“存在 effect 但原版本次算出 0”的数据包物品也保守走原版，这是有意的兼容取舍。MyGO 不自行复刻“水中或雨中”“是否乘客”等后续条件。
 
 客户端和服务端必须调用同一分类函数，避免一端把激流当普通投掷、另一端抑制 raw release。服务端仍是最终权威：客户端 payload 不新增或信任 item kind、使用手、附魔、蓄力、耐久或环境字段。
 
@@ -177,7 +177,7 @@ Stage 9C-1 只在最后一项进入现有 `ProjectileMixin` 时旋转基础方�
 ### 共享分类与客户端
 
 - 精确 `BowItem` 仍分类 `BOW`；精确普通 `TridentItem` 分类 `TRIDENT_THROW`。
-- spin strength 正数或非有限、`TridentItem` 子类、其他物品、未使用状态和 spectator 均不能进入三叉戟接管。
+- 任意 spin effect、`TridentItem` 子类、其他物品、未使用状态和 spectator 均不能进入三叉戟接管；分类测试必须证明不会读取或推进实体随机源。
 - `TRIDENT_THROW` 分别覆盖模式、authority、`RELEASE_USE`、`TRIDENT_RELEASE`、`ACTION_AUTHORITY_SYNC` 和 play channel 门禁。
 - 客户端三叉戟路径覆盖 enqueue、FIFO 顺序、reserve/send/local-release/commit 恰好一次、send 前回滚、send 后 authority 失效和 boundary 清理。
 - 覆盖相同手与 `ItemStack` 对象身份、组件稳定、换槽/换手/组件变化失配；弓既有路径不得回归。
@@ -232,7 +232,7 @@ Stage 9C-1 只在最后一项进入现有 `ProjectileMixin` 时旋转基础方�
 实现计划必须保持以下不变量：
 
 1. 普通三叉戟只扩展现有 release 竖切，不复制事务栈。
-2. 激流依据 vanilla spin-strength 分支完整 `BYPASS`。
+2. 任何带 `TRIDENT_SPIN_ATTACK_STRENGTH` effect 的三叉戟完整 `BYPASS`，分类本身不得调用会推进 RNG 的数值求值。
 3. 新 capability 独立、协议 minor 升级，缺位不能半接管。
 4. 所有物品副作用只来自服务端一次原版 `releaseUsingItem()`。
 5. 只有标准 `Projectile.shoot` 中 owner 匹配的实际旋转才计入 `FIRED`。

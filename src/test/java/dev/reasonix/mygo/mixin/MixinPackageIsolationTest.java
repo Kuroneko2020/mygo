@@ -1,6 +1,7 @@
 package dev.reasonix.mygo.mixin;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.InputStream;
 import java.net.URL;
@@ -43,16 +44,22 @@ class MixinPackageIsolationTest {
 		assertEquals("file", marker.getProtocol(), "main test output must be an exploded class directory");
 
 		Path packageDirectory = Path.of(marker.toURI()).getParent();
-		Set<String> actual;
-		try (var files = Files.list(packageDirectory)) {
-			actual = files
-					.map(path -> path.getFileName().toString())
-					.filter(name -> name.endsWith(".class"))
-					.map(name -> name.substring(0, name.length() - ".class".length()))
-					.collect(Collectors.toCollection(TreeSet::new));
-		}
+		Set<String> actual = compiledClassNames(packageDirectory);
 
 		assertEquals(configured, actual, () -> "unexpected class in defined mixin package: " + difference(actual, configured));
+	}
+
+	@Test
+	void compiledClassNamesIncludesNestedMixinPackageClasses(@TempDir Path temporaryPackageDirectory) throws Exception {
+		Files.createFile(temporaryPackageDirectory.resolve("DirectMixin.class"));
+		Files.createFile(temporaryPackageDirectory.resolve("DirectMixin$Inner.class"));
+		Path runtimePackage = Files.createDirectories(temporaryPackageDirectory.resolve("runtime"));
+		Files.createFile(runtimePackage.resolve("UnconfiguredHelper.class"));
+
+		assertEquals(
+				Set.of("DirectMixin", "DirectMixin$Inner", "runtime.UnconfiguredHelper"),
+				compiledClassNames(temporaryPackageDirectory)
+		);
 	}
 
 	private static String capture(Pattern pattern, String source, String label) {
@@ -61,6 +68,19 @@ class MixinPackageIsolationTest {
 			throw new AssertionError("missing " + label);
 		}
 		return matcher.group(1);
+	}
+
+	private static Set<String> compiledClassNames(Path packageDirectory) throws Exception {
+		try (var files = Files.walk(packageDirectory)) {
+			return files
+					.filter(Files::isRegularFile)
+					.map(packageDirectory::relativize)
+					.map(Path::toString)
+					.filter(name -> name.endsWith(".class"))
+					.map(name -> name.substring(0, name.length() - ".class".length()))
+					.map(name -> name.replace('/', '.').replace('\\', '.'))
+					.collect(Collectors.toCollection(TreeSet::new));
+		}
 	}
 
 	private static Set<String> difference(Set<String> actual, Set<String> configured) {

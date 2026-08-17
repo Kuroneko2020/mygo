@@ -154,9 +154,9 @@ build\libs\mygo-0.1.0.jar
 
 1. 进入默认`FULL`单人世界，按F3保持调试界面开启；不评价准心、白点或偏移，也不需要抄数字。
 2. 备足普通箭，手持exact原版`BowItem`，保持完全静止，正常拉至满蓄力后只松开1次。
-3. 正常保存并**完全退出Minecraft**，然后只回复：`修复一箭完成，游戏已关闭`。这次不需要描述是否出箭。
+3. 正常保存并**完全退出Minecraft**，然后只回复：`修复一箭完成，游戏已关闭；看到箭`或`修复一箭完成，游戏已关闭；未看到箭`。这是同一箭的可见观察，不要再射第二箭。
 4. 不要继续测试移动、白点、低蓄力、无箭、多箭、弩/三叉戟或其他功能，避免把日志混入无关动作。
-5. 游戏关闭后由Codex只读检查`<MYGO_TEST_INSTANCE>\logs\latest.log`，对账`MYGO_RELEASE SENT -> RESULT(FIRED)`、`projectileCount > 0`、箭实体可见性及是否仍有失败堆栈；未完成该对账前不追加任何测试。
+5. 游戏关闭后由Codex只读检查`<MYGO_TEST_INSTANCE>\logs\latest.log`，对账`MYGO_RELEASE SENT -> RESULT(FIRED)`、`projectileCount > 0`及是否仍有失败堆栈；日志只证明事务与投射物生成，玩家对同一箭的观察提供可见证据。未完成该对账前不追加任何测试。
 
 ## 真实抛点修复并通过后：Stage 9B / 10 / 11 完整有序验收（暂不执行）
 

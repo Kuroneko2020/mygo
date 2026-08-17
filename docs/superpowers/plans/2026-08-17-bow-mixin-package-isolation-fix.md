@@ -216,7 +216,7 @@ Record:
 - final JAR/hash/archive/install evidence;
 - the boundary that automatic evidence does not prove the bow works in-game.
 
-Set the only next player step to: F3 on, fully stationary, exact vanilla bow, full draw, release once, save and completely exit; reply `修复一箭完成，游戏已关闭`. Do not request any other test until the log is inspected.
+Set the only next player step to: F3 on, fully stationary, exact vanilla bow, full draw, release once, save and completely exit; reply `修复一箭完成，游戏已关闭；看到箭` or `修复一箭完成，游戏已关闭；未看到箭`. Codex reads the log only for `SENT -> RESULT(FIRED)`, `projectileCount > 0`, and failure stacks; the player's same-shot observation supplies visible evidence. Do not request any other test until the log is inspected.
 
 - [ ] **Step 6: Run final consistency checks and commit Task 2**
 

@@ -104,14 +104,6 @@ final class ClientAppearanceConfigScreen extends Screen {
 				true
 		));
 
-		Consumer<CsCrosshairStyle> changeStyle = deferredLayoutChange(
-				value -> {
-					draft = draft.withStyle(value);
-					preview();
-				},
-				deferredRebuilds,
-				LayoutChangeKind.STYLE
-		);
 		CycleButton<CsCrosshairStyle> style = CycleButton
 				.builder(ClientAppearanceConfigScreen::styleName, current.csCrosshair().style())
 				.withValues(List.of(CsCrosshairStyle.values()))
@@ -121,7 +113,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 						contentWidth,
 						CONTROL_HEIGHT,
 						Component.translatable("mygo.config.appearance.cs.style"),
-						(button, value) -> changeStyle.accept(value)
+						styleLayoutChangeCallback()
 				);
 		style.active = current.csCrosshairEnabled();
 		content.addChild(style);
@@ -520,6 +512,18 @@ final class ClientAppearanceConfigScreen extends Screen {
 		};
 	}
 
+	private CycleButton.OnValueChange<CsCrosshairStyle> styleLayoutChangeCallback() {
+		Consumer<CsCrosshairStyle> changeStyle = deferredLayoutChange(
+				value -> {
+					draft = draft.withStyle(value);
+					preview();
+				},
+				deferredRebuilds,
+				LayoutChangeKind.STYLE
+		);
+		return (button, value) -> changeStyle.accept(value);
+	}
+
 	private static FocusedElement focusedElement(ContainerEventHandler root) {
 		GuiEventListener focused = root.getFocused();
 		double scrollAmount = 0.0;
@@ -589,6 +593,21 @@ final class ClientAppearanceConfigScreen extends Screen {
 			BiFunction<ClientAppearanceDraft, Boolean, ClientAppearanceDraft> update,
 			boolean active
 	) {
+		CycleButton<Boolean> button = CycleButton.onOffBuilder(initial).create(
+				0,
+				0,
+				width,
+				CONTROL_HEIGHT,
+				Component.translatable(translationKey),
+				booleanToggleLayoutChangeCallback(update)
+		);
+		button.active = active;
+		return button;
+	}
+
+	private CycleButton.OnValueChange<Boolean> booleanToggleLayoutChangeCallback(
+			BiFunction<ClientAppearanceDraft, Boolean, ClientAppearanceDraft> update
+	) {
 		Consumer<Boolean> changeToggle = deferredLayoutChange(
 				value -> {
 					draft = update.apply(draft, value);
@@ -597,16 +616,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 				deferredRebuilds,
 				LayoutChangeKind.BOOLEAN_TOGGLE
 		);
-		CycleButton<Boolean> button = CycleButton.onOffBuilder(initial).create(
-				0,
-				0,
-				width,
-				CONTROL_HEIGHT,
-				Component.translatable(translationKey),
-				(widget, value) -> changeToggle.accept(value)
-		);
-		button.active = active;
-		return button;
+		return (button, value) -> changeToggle.accept(value);
 	}
 
 	private AbstractWidget slider(

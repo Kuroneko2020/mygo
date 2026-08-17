@@ -128,7 +128,7 @@ public final class MyGoClient implements ClientModInitializer {
 		return controller != null && controller.routeContinuation(down);
 	}
 
-	/** Called by the cancellable exact-vanilla-bow release boundary mixin. */
+	/** Called by the cancellable supported-vanilla-release boundary mixin. */
 	public static boolean routeReleaseUse(Player player) {
 		ClientReleaseUseController controller = releaseUseController;
 		return controller != null && controller.route(player);

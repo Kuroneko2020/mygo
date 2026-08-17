@@ -10,18 +10,17 @@ import dev.reasonix.mygo.client.protocol.ClientServerAccuracyState;
 import dev.reasonix.mygo.config.ClientAppearanceConfig;
 import dev.reasonix.mygo.config.GameplayConfig;
 import dev.reasonix.mygo.protocol.AccuracySnapshot;
-import dev.reasonix.mygo.protocol.ActionCapability;
 import dev.reasonix.mygo.protocol.ConnectionSession;
 import dev.reasonix.mygo.protocol.MyGoProtocol;
 import dev.reasonix.mygo.protocol.ProtocolCapabilities;
 import dev.reasonix.mygo.protocol.ProtocolLimits;
 import dev.reasonix.mygo.protocol.RecoveryMode;
+import dev.reasonix.mygo.protocol.ReleaseUseKind;
 import dev.reasonix.mygo.protocol.ReleaseUseOutcome;
 import dev.reasonix.mygo.protocol.RuntimeMode;
 import dev.reasonix.mygo.protocol.SupportKind;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseAttemptC2S;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseResultS2C;
-import net.minecraft.world.item.BowItem;
 import net.minecraft.world.InteractionHand;
 import org.junit.jupiter.api.Test;
 
@@ -86,6 +85,58 @@ class ClientReleaseUseControllerTest {
 	}
 
 	@Test
+	void bowAndTridentFlushInFifoOrderWithTheirClickTimeAim() {
+		Harness harness = new Harness(snapshot(11L), ProtocolCapabilities.STAGE9C_TRIDENT);
+		FakeActor bow = new FakeActor(10.0F, 20.0F, ReleaseUseKind.BOW);
+		FakeActor trident = new FakeActor(30.0F, -40.0F, ReleaseUseKind.TRIDENT_THROW);
+
+		assertTrue(harness.controller.route(bow));
+		assertTrue(harness.controller.route(trident));
+		bow.yaw = 70.0F;
+		bow.pitch = -30.0F;
+		trident.yaw = -80.0F;
+		trident.pitch = 50.0F;
+
+		harness.dispatcher.flush();
+
+		assertEquals(2, harness.transport.sent.size());
+		assertEquals(0L, harness.transport.sent.get(0).actionId());
+		assertEquals(10.0F, harness.transport.sent.get(0).clickYaw());
+		assertEquals(20.0F, harness.transport.sent.get(0).clickPitch());
+		assertEquals(1L, harness.transport.sent.get(1).actionId());
+		assertEquals(30.0F, harness.transport.sent.get(1).clickYaw());
+		assertEquals(-40.0F, harness.transport.sent.get(1).clickPitch());
+		assertEquals(1, bow.releaseCount);
+		assertEquals(1, trident.releaseCount);
+	}
+
+	@Test
+	void missingTridentCapabilityLeavesVanillaReleaseUntouchedBeforeEnqueue() {
+		Harness harness = new Harness(snapshot(11L));
+		FakeActor trident = new FakeActor(10.0F, 20.0F, ReleaseUseKind.TRIDENT_THROW);
+
+		assertFalse(harness.controller.route(trident));
+
+		assertEquals(0, trident.releaseCount);
+		assertEquals(0, harness.dispatcher.pendingCount());
+		assertEquals(0, harness.transport.sent.size());
+	}
+
+	@Test
+	void tridentChangedToBypassBeforeFlushDoesNotSendReleaseOrConsumeAnId() {
+		Harness harness = new Harness(snapshot(11L), ProtocolCapabilities.STAGE9C_TRIDENT);
+		FakeActor trident = new FakeActor(10.0F, 20.0F, ReleaseUseKind.TRIDENT_THROW);
+
+		assertTrue(harness.controller.route(trident));
+		trident.releaseKind = ReleaseUseKind.BYPASS;
+		harness.dispatcher.flush();
+
+		assertEquals(0, trident.releaseCount);
+		assertEquals(0, harness.transport.sent.size());
+		assertEquals(0L, harness.runtime.nextActionId());
+	}
+
+	@Test
 	void routeDefersLocalReleaseUntilTheAttemptHasBeenSent() {
 		Harness harness = new Harness(snapshot(11L));
 		FakeActor actor = new FakeActor(10.0F, 20.0F);
@@ -127,7 +178,7 @@ class ClientReleaseUseControllerTest {
 		harness.dispatcher.flush();
 
 		assertEquals(0, actor.releaseCount);
-		assertTrue(actor.usingItem);
+		assertEquals(ReleaseUseKind.BOW, actor.releaseKind);
 		assertEquals(0, harness.transport.sent.size());
 		assertEquals(0L, harness.runtime.nextActionId());
 
@@ -138,7 +189,7 @@ class ClientReleaseUseControllerTest {
 		harness.dispatcher.flush();
 
 		assertEquals(1, actor.releaseCount);
-		assertFalse(actor.usingItem);
+		assertEquals(ReleaseUseKind.BYPASS, actor.releaseKind);
 		assertEquals(1, harness.transport.sent.size());
 		assertEquals(0L, harness.transport.sent.getFirst().actionId());
 		assertEquals(1L, harness.runtime.nextActionId());
@@ -150,7 +201,7 @@ class ClientReleaseUseControllerTest {
 		FakeActor actor = new FakeActor(10.0F, 20.0F);
 
 		assertTrue(harness.controller.route(actor));
-		actor.usingItem = false;
+		actor.releaseKind = ReleaseUseKind.BYPASS;
 		harness.dispatcher.flush();
 
 		assertEquals(0, actor.releaseCount);
@@ -310,16 +361,19 @@ class ClientReleaseUseControllerTest {
 		private final ClientReleaseUseController controller;
 
 		private Harness(AccuracySnapshot initialSnapshot) {
+			this(initialSnapshot, ProtocolCapabilities.STAGE9_BOW);
+		}
+
+		private Harness(
+				AccuracySnapshot initialSnapshot,
+				ProtocolCapabilities capabilities
+		) {
 			runtime.activate(new ConnectionSession(
 					ConnectionSession.State.ACCEPTED,
 					RuntimeMode.FULL,
 					MyGoProtocol.PROTOCOL_MAJOR,
 					MyGoProtocol.PROTOCOL_MINOR,
-					ProtocolCapabilities.of(
-							ActionCapability.RELEASE_USE,
-							ActionCapability.ACTION_AUTHORITY_SYNC,
-							ActionCapability.ACTION_MARKER
-					),
+					capabilities,
 					99L, 3L, 4L, GameplayConfig.defaults()
 			));
 			feedback.clearForAuthorityBoundary(4L);
@@ -341,23 +395,23 @@ class ClientReleaseUseControllerTest {
 	private static final class FakeActor implements ClientReleaseUseController.ReleaseActor {
 		private float yaw;
 		private float pitch;
-		private boolean usingItem = true;
+		private ReleaseUseKind releaseKind;
 		private Object useIdentity = new Object();
 		private int releaseCount;
 
 		private FakeActor(float yaw, float pitch) {
+			this(yaw, pitch, ReleaseUseKind.BOW);
+		}
+
+		private FakeActor(float yaw, float pitch, ReleaseUseKind releaseKind) {
 			this.yaw = yaw;
 			this.pitch = pitch;
+			this.releaseKind = releaseKind;
 		}
 
 		@Override
-		public Class<?> itemClass() {
-			return BowItem.class;
-		}
-
-		@Override
-		public boolean usingItem() {
-			return usingItem;
+		public ReleaseUseKind releaseKind() {
+			return releaseKind;
 		}
 
 		@Override
@@ -391,7 +445,7 @@ class ClientReleaseUseControllerTest {
 		@Override
 		public void releaseLocally() {
 			releaseCount++;
-			usingItem = false;
+			releaseKind = ReleaseUseKind.BYPASS;
 		}
 	}
 

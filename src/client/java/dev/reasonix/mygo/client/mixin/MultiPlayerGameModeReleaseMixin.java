@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Routes supported bow release after carried-slot sync and before raw send. */
+/** Routes supported vanilla release after carried-slot sync and before raw send. */
 @Mixin(MultiPlayerGameMode.class)
 abstract class MultiPlayerGameModeReleaseMixin {
 	@Inject(

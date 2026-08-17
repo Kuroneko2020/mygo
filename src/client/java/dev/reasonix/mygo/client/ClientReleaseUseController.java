@@ -12,6 +12,8 @@ import dev.reasonix.mygo.protocol.AccuracySnapshot;
 import dev.reasonix.mygo.protocol.ActionCapability;
 import dev.reasonix.mygo.protocol.ActionKind;
 import dev.reasonix.mygo.protocol.AimToken;
+import dev.reasonix.mygo.protocol.ReleaseUseItemClassifier;
+import dev.reasonix.mygo.protocol.ReleaseUseKind;
 import dev.reasonix.mygo.protocol.ReleaseUseOutcome;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseAttemptC2S;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseResultS2C;
@@ -24,7 +26,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
-/** Routes exact vanilla-bow release through the shared end-tick action FIFO. */
+/** Routes supported vanilla release through the shared end-tick action FIFO. */
 public final class ClientReleaseUseController {
 	private static final long ERROR_LOG_INTERVAL_NANOS = 10_000_000_000L;
 
@@ -159,14 +161,14 @@ public final class ClientReleaseUseController {
 			ReleaseActor actor,
 			ClientRuntimeState.Snapshot active
 	) {
-		return !actor.spectator()
-				&& ReleaseUsePolicy.shouldTakeOverShape(
-						actor.itemClass(),
-						actor.usingItem(),
+		return ReleaseUsePolicy.shouldTakeOverShape(
+						actor.releaseKind(),
+						actor.spectator(),
 						active.mode(),
 						active.authorityReady(),
 						active.fullCapability(ActionCapability.RELEASE_USE),
-						active.fullCapability(ActionCapability.ACTION_AUTHORITY_SYNC)
+						active.fullCapability(ActionCapability.ACTION_AUTHORITY_SYNC),
+						active.fullCapability(ActionCapability.TRIDENT_RELEASE)
 				);
 	}
 
@@ -210,9 +212,7 @@ public final class ClientReleaseUseController {
 	}
 
 	interface ReleaseActor {
-		Class<?> itemClass();
-
-		boolean usingItem();
+		ReleaseUseKind releaseKind();
 
 		boolean spectator();
 
@@ -299,13 +299,8 @@ public final class ClientReleaseUseController {
 		}
 
 		@Override
-		public Class<?> itemClass() {
-			return player.getUseItem().getItem().getClass();
-		}
-
-		@Override
-		public boolean usingItem() {
-			return player.isUsingItem();
+		public ReleaseUseKind releaseKind() {
+			return ReleaseUseItemClassifier.classify(player);
 		}
 
 		@Override

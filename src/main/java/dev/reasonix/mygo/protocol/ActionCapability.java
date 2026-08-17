@@ -12,7 +12,8 @@ public enum ActionCapability {
 	COUNTER_STOP_SOUND(7),
 	HIDDEN_RAY_DIAGNOSTIC(8),
 	ACTION_AUTHORITY_SYNC(9),
-	MINING_PIPELINE(10);
+	MINING_PIPELINE(10),
+	TRIDENT_RELEASE(11);
 
 	private final long mask;
 

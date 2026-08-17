@@ -20,6 +20,7 @@ class WireIdentityTest {
 				.count();
 		assertEquals(ActionKind.values().length, actionKindIds);
 		assertEquals(ActionCapability.values().length, capabilityMasks);
+		assertEquals(1L << 11, ActionCapability.TRIDENT_RELEASE.mask());
 	}
 
 	@Test

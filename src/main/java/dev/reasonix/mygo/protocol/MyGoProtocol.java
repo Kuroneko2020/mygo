@@ -8,16 +8,16 @@ import net.fabricmc.fabric.api.networking.v1.context.PacketContext;
 /** Stable protocol constants and the one per-connection session key. */
 public final class MyGoProtocol {
 	public static final int PROTOCOL_MAJOR = 1;
-	public static final int PROTOCOL_MINOR = 2;
+	public static final int PROTOCOL_MINOR = 3;
 	public static final int MAX_CONFIG_JSON_LENGTH = 8192;
 	public static final int HANDSHAKE_TIMEOUT_TICKS = 200;
 	public static final long INITIAL_AUTHORITY_EPOCH = 1L;
 	public static final long INITIAL_ACTION_ID = 0L;
 
 	public static final ProtocolCapabilities SERVER_CAPABILITIES =
-			ProtocolCapabilities.STAGE10_COUNTER_STOP_SOUND;
+			ProtocolCapabilities.STAGE9C_TRIDENT;
 	public static final ProtocolCapabilities CLIENT_CAPABILITIES =
-			ProtocolCapabilities.STAGE10_COUNTER_STOP_SOUND;
+			ProtocolCapabilities.STAGE9C_TRIDENT;
 
 	public static final PacketContext.Key<ConnectionSession> SESSION_KEY =
 			PacketContext.key(MyGo.id("connection_session"));

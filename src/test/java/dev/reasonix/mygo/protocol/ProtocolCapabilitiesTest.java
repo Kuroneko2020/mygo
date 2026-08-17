@@ -2,6 +2,7 @@ package dev.reasonix.mygo.protocol;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -124,6 +125,25 @@ class ProtocolCapabilitiesTest {
 		assertFalse(ProtocolCapabilities.STAGE9_REQUIRED.supports(
 				ActionCapability.COUNTER_STOP_SOUND
 		));
+	}
+
+	@Test
+	void stage9CAddsAtomicTridentReleaseWithoutChangingThePreviousActionBundle() {
+		assertEquals(3, MyGoProtocol.PROTOCOL_MINOR);
+		assertTrue(new ProtocolCapabilities(1L << 11)
+				.supports(ActionCapability.TRIDENT_RELEASE));
+		assertFalse(new ProtocolCapabilities(1L << 10)
+				.supports(ActionCapability.TRIDENT_RELEASE));
+		assertTrue(ProtocolCapabilities.STAGE9C_TRIDENT
+				.containsAll(ProtocolCapabilities.STAGE10_COUNTER_STOP_SOUND));
+		assertTrue(ProtocolCapabilities.STAGE9C_REQUIRED
+				.containsAll(ProtocolCapabilities.STAGE9_REQUIRED));
+		assertTrue(ProtocolCapabilities.STAGE9C_REQUIRED
+				.supports(ActionCapability.TRIDENT_RELEASE));
+		assertFalse(ProtocolCapabilities.STAGE9C_REQUIRED
+				.supports(ActionCapability.COUNTER_STOP_SOUND));
+		assertFalse(ProtocolCapabilities.STAGE9C_TRIDENT
+				.supports(ActionCapability.PROJECTILE_USE));
 	}
 
 	@Test

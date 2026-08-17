@@ -67,6 +67,10 @@ public record ProtocolCapabilities(long bits) {
 	);
 	public static final ProtocolCapabilities STAGE10_COUNTER_STOP_SOUND =
 			STAGE9_BOW.with(ActionCapability.COUNTER_STOP_SOUND);
+	public static final ProtocolCapabilities STAGE9C_TRIDENT =
+			STAGE10_COUNTER_STOP_SOUND.with(ActionCapability.TRIDENT_RELEASE);
+	public static final ProtocolCapabilities STAGE9C_REQUIRED =
+			STAGE9_REQUIRED.with(ActionCapability.TRIDENT_RELEASE);
 
 	public static ProtocolCapabilities of(ActionCapability... capabilities) {
 		Objects.requireNonNull(capabilities, "capabilities");

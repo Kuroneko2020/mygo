@@ -7,6 +7,10 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -107,6 +111,28 @@ class ReleaseUsePayloadTest {
 				() -> ReleaseUseOutcome.fromWireId(5));
 	}
 
+	@Test
+	void releaseUsePayloadsPreserveTheirStage9BIdentifiersAndRecordLayouts() {
+		assertEquals("mygo:release_use_attempt", ReleaseUseAttemptC2S.TYPE.id().toString());
+		assertEquals("mygo:release_use_result", ReleaseUseResultS2C.TYPE.id().toString());
+		assertEquals(
+				List.of(
+						"sessionSeed", "actionId", "moveSeq", "configRevision",
+						"authorityEpoch", "clickYaw", "clickPitch"
+				),
+				componentNames(ReleaseUseAttemptC2S.class)
+		);
+		assertEquals(
+				List.of(
+						"actionId", "moveSeq", "configRevision", "authorityEpoch",
+						"outcome", "replayed", "expectedNextActionId", "projectileCount",
+						"sampledSlope", "offsetX", "offsetY", "directionX", "directionY",
+						"directionZ"
+				),
+				componentNames(ReleaseUseResultS2C.class)
+		);
+	}
+
 	private static ReleaseUseAttemptC2S request() {
 		return new ReleaseUseAttemptC2S(
 				0x1234_5678_9abc_def0L,
@@ -138,5 +164,11 @@ class ReleaseUsePayloadTest {
 		} finally {
 			buffer.release();
 		}
+	}
+
+	private static List<String> componentNames(Class<?> recordType) {
+		return Arrays.stream(recordType.getRecordComponents())
+				.map(RecordComponent::getName)
+				.toList();
 	}
 }

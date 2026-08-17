@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -54,6 +55,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 			new EnumMap<>(ColorField.class);
 	private final EnumMap<ColorField, ColorEditorWidgets> colorWidgets =
 			new EnumMap<>(ColorField.class);
+	private final DeferredRebuildGate deferredRebuilds = new DeferredRebuildGate();
 	private ClientAppearanceDraft draft;
 	private Button doneButton;
 	private ColorFocusSnapshot colorFocusSnapshot;
@@ -102,6 +104,14 @@ final class ClientAppearanceConfigScreen extends Screen {
 				true
 		));
 
+		Consumer<CsCrosshairStyle> changeStyle = deferredLayoutChange(
+				value -> {
+					draft = draft.withStyle(value);
+					preview();
+				},
+				deferredRebuilds,
+				LayoutChangeKind.STYLE
+		);
 		CycleButton<CsCrosshairStyle> style = CycleButton
 				.builder(ClientAppearanceConfigScreen::styleName, current.csCrosshair().style())
 				.withValues(List.of(CsCrosshairStyle.values()))
@@ -111,11 +121,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 						contentWidth,
 						CONTROL_HEIGHT,
 						Component.translatable("mygo.config.appearance.cs.style"),
-						(button, value) -> {
-							draft = draft.withStyle(value);
-							preview();
-							this.rebuildWidgets();
-						}
+						(button, value) -> changeStyle.accept(value)
 				);
 		style.active = current.csCrosshairEnabled();
 		content.addChild(style);
@@ -500,6 +506,20 @@ final class ClientAppearanceConfigScreen extends Screen {
 		afterFocus.accept(snapshot, focused);
 	}
 
+	static <T> Consumer<T> deferredLayoutChange(
+			Consumer<T> change,
+			DeferredRebuildGate gate,
+			LayoutChangeKind kind
+	) {
+		Objects.requireNonNull(change, "change");
+		Objects.requireNonNull(gate, "gate");
+		Objects.requireNonNull(kind, "kind");
+		return value -> {
+			change.accept(value);
+			gate.request(kind);
+		};
+	}
+
 	private static FocusedElement focusedElement(ContainerEventHandler root) {
 		GuiEventListener focused = root.getFocused();
 		double scrollAmount = 0.0;
@@ -569,17 +589,21 @@ final class ClientAppearanceConfigScreen extends Screen {
 			BiFunction<ClientAppearanceDraft, Boolean, ClientAppearanceDraft> update,
 			boolean active
 	) {
+		Consumer<Boolean> changeToggle = deferredLayoutChange(
+				value -> {
+					draft = update.apply(draft, value);
+					preview();
+				},
+				deferredRebuilds,
+				LayoutChangeKind.BOOLEAN_TOGGLE
+		);
 		CycleButton<Boolean> button = CycleButton.onOffBuilder(initial).create(
 				0,
 				0,
 				width,
 				CONTROL_HEIGHT,
 				Component.translatable(translationKey),
-				(widget, value) -> {
-					draft = update.apply(draft, value);
-					preview();
-					this.rebuildWidgets();
-				}
+				(widget, value) -> changeToggle.accept(value)
 		);
 		button.active = active;
 		return button;
@@ -640,6 +664,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 	}
 
 	private void resetDefaults() {
+		deferredRebuilds.cancel();
 		draft = draft.reset();
 		setColorEditorsFrom(draft.toConfig());
 		colorFocusSnapshot = null;
@@ -660,6 +685,7 @@ final class ClientAppearanceConfigScreen extends Screen {
 			finished = true;
 			this.minecraft.gui.setScreen(parent);
 		} catch (IOException | MyGoConfigException exception) {
+			deferredRebuilds.cancel();
 			MyGo.LOGGER.error(
 					"Failed to save client appearance configuration at {}",
 					manager.path(),
@@ -694,7 +720,17 @@ final class ClientAppearanceConfigScreen extends Screen {
 	}
 
 	@Override
+	public void tick() {
+		super.tick();
+		deferredRebuilds.drain(
+				this.minecraft.gui.screen() == this,
+				this::rebuildWidgets
+		);
+	}
+
+	@Override
 	public void removed() {
+		deferredRebuilds.cancel();
 		rollbackPreview();
 	}
 
@@ -724,6 +760,33 @@ final class ClientAppearanceConfigScreen extends Screen {
 		FRAME,
 		ACCEPTED_MARKER,
 		REJECTED_MARKER
+	}
+
+	enum LayoutChangeKind {
+		STYLE,
+		BOOLEAN_TOGGLE
+	}
+
+	static final class DeferredRebuildGate {
+		private boolean requested;
+
+		void request(LayoutChangeKind kind) {
+			Objects.requireNonNull(kind, "kind");
+			requested = true;
+		}
+
+		void drain(boolean screenCurrent, Runnable rebuild) {
+			Objects.requireNonNull(rebuild, "rebuild");
+			boolean shouldRebuild = requested && screenCurrent;
+			requested = false;
+			if (shouldRebuild) {
+				rebuild.run();
+			}
+		}
+
+		void cancel() {
+			requested = false;
+		}
 	}
 
 	private record ColorEditorWidgets(

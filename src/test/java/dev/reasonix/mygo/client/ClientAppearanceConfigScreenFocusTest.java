@@ -7,17 +7,50 @@ import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientAppearanceConfigScreenFocusTest {
+	@Test
+	void styleClickDefersOneRebuildUntilParentFocusSettles() {
+		assertLayoutClickDefersOneRebuild(
+				ClientAppearanceConfigScreen.LayoutChangeKind.STYLE
+		);
+	}
+
+	@Test
+	void booleanToggleClickDefersOneRebuildUntilParentFocusSettles() {
+		assertLayoutClickDefersOneRebuild(
+				ClientAppearanceConfigScreen.LayoutChangeKind.BOOLEAN_TOGGLE
+		);
+	}
+
+	@Test
+	void deferredRebuildIsDiscardedWhenTheScreenIsNoLongerCurrent() {
+		ClientAppearanceConfigScreen.DeferredRebuildGate gate =
+				new ClientAppearanceConfigScreen.DeferredRebuildGate();
+		AtomicInteger rebuilds = new AtomicInteger();
+		gate.request(ClientAppearanceConfigScreen.LayoutChangeKind.STYLE);
+
+		gate.drain(false, rebuilds::incrementAndGet);
+		gate.drain(true, rebuilds::incrementAndGet);
+
+		assertEquals(0, rebuilds.get());
+	}
+
 	@Test
 	void rebuildLifecycleRestoresMouseFocusedLeafScrollAndForcesItVisible() {
 		TestLeaf oldInput = new TestLeaf(90, 20);
@@ -97,6 +130,83 @@ class ClientAppearanceConfigScreenFocusTest {
 
 		assertEquals(90.0, replacementScroll.scrollAmount());
 		assertEquals(replacementScroll.maxScrollAmount(), replacementScroll.scrollAmount());
+	}
+
+	private static void assertLayoutClickDefersOneRebuild(
+			ClientAppearanceConfigScreen.LayoutChangeKind kind
+	) {
+		TestLeaf oldInput = new TestLeaf(90, 20);
+		TestScrollContainer oldScroll = new TestScrollContainer(60, 220, oldInput);
+		oldScroll.setScrollAmount(80.0);
+		ClientAppearanceConfigScreen.DeferredRebuildGate gate =
+				new ClientAppearanceConfigScreen.DeferredRebuildGate();
+		AtomicInteger updates = new AtomicInteger();
+		AtomicInteger rebuilds = new AtomicInteger();
+		AtomicBoolean rebuiltInsideOnPress = new AtomicBoolean();
+		AtomicBoolean oldFocusObservedInsideOnPress = new AtomicBoolean();
+		TestContainer[] screenReference = new TestContainer[1];
+		TestClickable layoutControl = new TestClickable(
+				200,
+				10,
+				ClientAppearanceConfigScreen.deferredLayoutChange(
+						ignored -> {
+							updates.incrementAndGet();
+							oldFocusObservedInsideOnPress.set(
+									screenReference[0].getFocused() == oldScroll
+							);
+						},
+						gate,
+						kind
+				),
+				rebuilds,
+				rebuiltInsideOnPress
+		);
+		TestContainer screen = new TestContainer(List.of(oldScroll, layoutControl));
+		screenReference[0] = screen;
+		screen.setFocused(oldScroll);
+		oldScroll.setFocused(oldInput);
+
+		assertTrue(screen.mouseClicked(leftClick(205, 15), false));
+
+		assertEquals(1, updates.get());
+		assertEquals(0, rebuilds.get());
+		assertFalse(rebuiltInsideOnPress.get());
+		assertTrue(oldFocusObservedInsideOnPress.get());
+		assertSame(layoutControl, screen.getFocused());
+
+		TestLeaf replacementInput = new TestLeaf(200, 20);
+		TestScrollContainer replacementScroll = new TestScrollContainer(
+				60,
+				260,
+				replacementInput
+		);
+		gate.request(kind);
+		gate.drain(true, () -> {
+			rebuilds.incrementAndGet();
+			ClientAppearanceConfigScreen.rebuildWithFocusLifecycle(
+					screen,
+					focused -> focused == oldInput ? "body" : null,
+					() -> {
+						screen.setFocused(null);
+						screen.setChildren(List.of(replacementScroll));
+					},
+					field -> replacementInput,
+					path -> path.applyFocus(true),
+					(field, focused) -> {
+					}
+			);
+		});
+
+		assertEquals(1, rebuilds.get());
+		assertEquals(0.0, replacementScroll.scrollAmount());
+		assertFalse(replacementInput.isFocused());
+		assertNull(screen.getFocused());
+		gate.drain(true, rebuilds::incrementAndGet);
+		assertEquals(1, rebuilds.get());
+	}
+
+	private static MouseButtonEvent leftClick(double x, double y) {
+		return new MouseButtonEvent(x, y, new MouseButtonInfo(0, 0));
 	}
 
 	private static final class TestContainer extends AbstractContainerEventHandler {
@@ -223,6 +333,54 @@ class ClientAppearanceConfigScreenFocusTest {
 		@Override
 		public ScreenRectangle getRectangle() {
 			return new ScreenRectangle(0, y, 80, height);
+		}
+	}
+
+	private static final class TestClickable implements GuiEventListener {
+		private final ScreenRectangle rectangle;
+		private final Consumer<Boolean> onPress;
+		private final AtomicInteger rebuilds;
+		private final AtomicBoolean rebuiltInsideOnPress;
+		private boolean focused;
+
+		private TestClickable(
+				int x,
+				int y,
+				Consumer<Boolean> onPress,
+				AtomicInteger rebuilds,
+				AtomicBoolean rebuiltInsideOnPress
+		) {
+			this.rectangle = new ScreenRectangle(x, y, 40, 20);
+			this.onPress = onPress;
+			this.rebuilds = rebuilds;
+			this.rebuiltInsideOnPress = rebuiltInsideOnPress;
+		}
+
+		@Override
+		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+			onPress.accept(true);
+			rebuiltInsideOnPress.set(rebuilds.get() != 0);
+			return true;
+		}
+
+		@Override
+		public boolean isMouseOver(double mouseX, double mouseY) {
+			return rectangle.containsPoint((int) mouseX, (int) mouseY);
+		}
+
+		@Override
+		public void setFocused(boolean focused) {
+			this.focused = focused;
+		}
+
+		@Override
+		public boolean isFocused() {
+			return focused;
+		}
+
+		@Override
+		public ScreenRectangle getRectangle() {
+			return rectangle;
 		}
 	}
 }

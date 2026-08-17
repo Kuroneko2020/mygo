@@ -25,14 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClientAppearanceConfigScreenFocusTest {
 	@Test
-	void styleClickDefersOneRebuildUntilParentFocusSettles() {
+	void styleClickDefersOneRebuildAndPreservesScrollWithoutRestoringColorFocus() {
 		assertLayoutClickDefersOneRebuild(
 				ClientAppearanceConfigScreen.LayoutChangeKind.STYLE
 		);
 	}
 
 	@Test
-	void booleanToggleClickDefersOneRebuildUntilParentFocusSettles() {
+	void booleanToggleClickDefersOneRebuildAndPreservesScrollWithoutRestoringColorFocus() {
 		assertLayoutClickDefersOneRebuild(
 				ClientAppearanceConfigScreen.LayoutChangeKind.BOOLEAN_TOGGLE
 		);
@@ -135,9 +135,6 @@ class ClientAppearanceConfigScreenFocusTest {
 	private static void assertLayoutClickDefersOneRebuild(
 			ClientAppearanceConfigScreen.LayoutChangeKind kind
 	) {
-		TestLeaf oldInput = new TestLeaf(90, 20);
-		TestScrollContainer oldScroll = new TestScrollContainer(60, 220, oldInput);
-		oldScroll.setScrollAmount(80.0);
 		ClientAppearanceConfigScreen.DeferredRebuildGate gate =
 				new ClientAppearanceConfigScreen.DeferredRebuildGate();
 		AtomicInteger updates = new AtomicInteger();
@@ -145,14 +142,15 @@ class ClientAppearanceConfigScreenFocusTest {
 		AtomicBoolean rebuiltInsideOnPress = new AtomicBoolean();
 		AtomicBoolean oldFocusObservedInsideOnPress = new AtomicBoolean();
 		TestContainer[] screenReference = new TestContainer[1];
+		TestScrollContainer[] scrollReference = new TestScrollContainer[1];
 		TestClickable layoutControl = new TestClickable(
-				200,
-				10,
+				150,
 				ClientAppearanceConfigScreen.deferredLayoutChange(
 						ignored -> {
 							updates.incrementAndGet();
 							oldFocusObservedInsideOnPress.set(
-									screenReference[0].getFocused() == oldScroll
+									screenReference[0].getFocused()
+											== scrollReference[0]
 							);
 						},
 						gate,
@@ -161,26 +159,39 @@ class ClientAppearanceConfigScreenFocusTest {
 				rebuilds,
 				rebuiltInsideOnPress
 		);
-		TestContainer screen = new TestContainer(List.of(oldScroll, layoutControl));
+		TestLeaf oldInput = new TestLeaf(90, 20);
+		TestScrollContainer oldScroll = new TestScrollContainer(
+				60,
+				220,
+				oldInput,
+				layoutControl
+		);
+		scrollReference[0] = oldScroll;
+		oldScroll.setScrollAmount(140.0);
+		TestContainer screen = new TestContainer(List.of(oldScroll));
 		screenReference[0] = screen;
 		screen.setFocused(oldScroll);
 		oldScroll.setFocused(oldInput);
 
-		assertTrue(screen.mouseClicked(leftClick(205, 15), false));
+		assertTrue(screen.mouseClicked(leftClick(5, 15), false));
 
 		assertEquals(1, updates.get());
 		assertEquals(0, rebuilds.get());
 		assertFalse(rebuiltInsideOnPress.get());
 		assertTrue(oldFocusObservedInsideOnPress.get());
-		assertSame(layoutControl, screen.getFocused());
+		assertSame(oldScroll, screen.getFocused());
+		assertSame(layoutControl, oldScroll.getFocused());
 
 		TestLeaf replacementInput = new TestLeaf(200, 20);
 		TestScrollContainer replacementScroll = new TestScrollContainer(
 				60,
-				260,
+				150,
 				replacementInput
 		);
-		gate.request(kind);
+		AtomicBoolean replacementLookedUp = new AtomicBoolean();
+		AtomicBoolean focusPathApplied = new AtomicBoolean();
+		AtomicBoolean selectionRestored = new AtomicBoolean();
+		assertEquals(0.0, replacementScroll.scrollAmount());
 		gate.drain(true, () -> {
 			rebuilds.incrementAndGet();
 			ClientAppearanceConfigScreen.rebuildWithFocusLifecycle(
@@ -190,15 +201,24 @@ class ClientAppearanceConfigScreenFocusTest {
 						screen.setFocused(null);
 						screen.setChildren(List.of(replacementScroll));
 					},
-					field -> replacementInput,
-					path -> path.applyFocus(true),
-					(field, focused) -> {
-					}
+					field -> {
+						replacementLookedUp.set(true);
+						return replacementInput;
+					},
+					path -> {
+						focusPathApplied.set(true);
+						path.applyFocus(true);
+					},
+					(field, focused) -> selectionRestored.set(true)
 			);
 		});
 
 		assertEquals(1, rebuilds.get());
-		assertEquals(0.0, replacementScroll.scrollAmount());
+		assertEquals(90.0, replacementScroll.scrollAmount());
+		assertEquals(replacementScroll.maxScrollAmount(), replacementScroll.scrollAmount());
+		assertFalse(replacementLookedUp.get());
+		assertFalse(focusPathApplied.get());
+		assertFalse(selectionRestored.get());
 		assertFalse(replacementInput.isFocused());
 		assertNull(screen.getFocused());
 		gate.drain(true, rebuilds::incrementAndGet);
@@ -228,12 +248,16 @@ class ClientAppearanceConfigScreenFocusTest {
 
 	private static final class TestScrollContainer extends AbstractScrollArea
 			implements ContainerEventHandler {
-		private final List<? extends GuiEventListener> children;
+		private final List<? extends TestLeaf> children;
 		private final int contentHeight;
 		private GuiEventListener focused;
 		private boolean dragging;
 
-		private TestScrollContainer(int height, int contentHeight, TestLeaf child) {
+		private TestScrollContainer(
+				int height,
+				int contentHeight,
+				TestLeaf... children
+		) {
 			super(
 					0,
 					0,
@@ -242,13 +266,24 @@ class ClientAppearanceConfigScreenFocusTest {
 					Component.empty(),
 					AbstractScrollArea.defaultSettings(10)
 			);
-			this.children = List.of(child);
+			this.children = List.of(children);
 			this.contentHeight = contentHeight;
 		}
 
 		@Override
 		public List<? extends GuiEventListener> children() {
 			return children;
+		}
+
+		@Override
+		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+			for (GuiEventListener child : children) {
+				if (child.mouseClicked(event, doubleClick)) {
+					setFocused(child);
+					return true;
+				}
+			}
+			return false;
 		}
 
 		@Override
@@ -282,8 +317,8 @@ class ClientAppearanceConfigScreenFocusTest {
 			int previous = (int) scrollAmount();
 			super.setScrollAmount(amount);
 			int delta = (int) scrollAmount() - previous;
-			for (GuiEventListener child : children) {
-				((TestLeaf) child).moveVertically(-delta);
+			for (TestLeaf child : children) {
+				child.moveVertically(-delta);
 			}
 		}
 
@@ -306,7 +341,7 @@ class ClientAppearanceConfigScreenFocusTest {
 		}
 	}
 
-	private static final class TestLeaf implements GuiEventListener {
+	private static class TestLeaf implements GuiEventListener {
 		private int y;
 		private final int height;
 		private boolean focused;
@@ -336,21 +371,18 @@ class ClientAppearanceConfigScreenFocusTest {
 		}
 	}
 
-	private static final class TestClickable implements GuiEventListener {
-		private final ScreenRectangle rectangle;
+	private static final class TestClickable extends TestLeaf {
 		private final Consumer<Boolean> onPress;
 		private final AtomicInteger rebuilds;
 		private final AtomicBoolean rebuiltInsideOnPress;
-		private boolean focused;
 
 		private TestClickable(
-				int x,
 				int y,
 				Consumer<Boolean> onPress,
 				AtomicInteger rebuilds,
 				AtomicBoolean rebuiltInsideOnPress
 		) {
-			this.rectangle = new ScreenRectangle(x, y, 40, 20);
+			super(y, 20);
 			this.onPress = onPress;
 			this.rebuilds = rebuilds;
 			this.rebuiltInsideOnPress = rebuiltInsideOnPress;
@@ -358,6 +390,9 @@ class ClientAppearanceConfigScreenFocusTest {
 
 		@Override
 		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+			if (!isMouseOver(event.x(), event.y())) {
+				return false;
+			}
 			onPress.accept(true);
 			rebuiltInsideOnPress.set(rebuilds.get() != 0);
 			return true;
@@ -365,22 +400,7 @@ class ClientAppearanceConfigScreenFocusTest {
 
 		@Override
 		public boolean isMouseOver(double mouseX, double mouseY) {
-			return rectangle.containsPoint((int) mouseX, (int) mouseY);
-		}
-
-		@Override
-		public void setFocused(boolean focused) {
-			this.focused = focused;
-		}
-
-		@Override
-		public boolean isFocused() {
-			return focused;
-		}
-
-		@Override
-		public ScreenRectangle getRectangle() {
-			return rectangle;
+			return getRectangle().containsPoint((int) mouseX, (int) mouseY);
 		}
 	}
 }

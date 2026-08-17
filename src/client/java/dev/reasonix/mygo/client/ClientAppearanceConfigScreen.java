@@ -474,6 +474,12 @@ final class ClientAppearanceConfigScreen extends Screen {
 				? null
 				: capture.apply(focusedElement.leaf());
 		rebuild.run();
+		if (focusedElement.scrollArea() != null) {
+			AbstractScrollArea replacementScrollArea = scrollArea(root);
+			if (replacementScrollArea != null) {
+				replacementScrollArea.setScrollAmount(focusedElement.scrollAmount());
+			}
+		}
 		if (snapshot == null) {
 			return;
 		}
@@ -487,13 +493,9 @@ final class ClientAppearanceConfigScreen extends Screen {
 			return;
 		}
 
-		AbstractScrollArea scrollArea = focusTarget.scrollArea();
-		if (scrollArea != null) {
-			scrollArea.setScrollAmount(focusedElement.scrollAmount());
-		}
 		applyFocus.accept(focusTarget.path());
-		if (scrollArea != null) {
-			ensureVisible(scrollArea, focused);
+		if (focusTarget.scrollArea() != null) {
+			ensureVisible(focusTarget.scrollArea(), focused);
 		}
 		afterFocus.accept(snapshot, focused);
 	}
@@ -526,9 +528,11 @@ final class ClientAppearanceConfigScreen extends Screen {
 
 	private static FocusedElement focusedElement(ContainerEventHandler root) {
 		GuiEventListener focused = root.getFocused();
+		AbstractScrollArea activeScrollArea = null;
 		double scrollAmount = 0.0;
 		while (focused != null) {
 			if (focused instanceof AbstractScrollArea scrollArea) {
+				activeScrollArea = scrollArea;
 				scrollAmount = scrollArea.scrollAmount();
 			}
 			if (!(focused instanceof ContainerEventHandler nested)
@@ -537,7 +541,25 @@ final class ClientAppearanceConfigScreen extends Screen {
 			}
 			focused = nested.getFocused();
 		}
-		return new FocusedElement(focused, scrollAmount);
+		return new FocusedElement(focused, activeScrollArea, scrollAmount);
+	}
+
+	private static AbstractScrollArea scrollArea(ContainerEventHandler container) {
+		if (container instanceof AbstractScrollArea scrollArea) {
+			return scrollArea;
+		}
+		for (GuiEventListener child : container.children()) {
+			if (child instanceof AbstractScrollArea scrollArea) {
+				return scrollArea;
+			}
+			if (child instanceof ContainerEventHandler nested) {
+				AbstractScrollArea scrollArea = scrollArea(nested);
+				if (scrollArea != null) {
+					return scrollArea;
+				}
+			}
+		}
+		return null;
 	}
 
 	private static FocusTarget focusTarget(
@@ -809,7 +831,11 @@ final class ClientAppearanceConfigScreen extends Screen {
 	private record ColorFocusSnapshot(ColorField field, int cursor, int highlight) {
 	}
 
-	private record FocusedElement(GuiEventListener leaf, double scrollAmount) {
+	private record FocusedElement(
+			GuiEventListener leaf,
+			AbstractScrollArea scrollArea,
+			double scrollAmount
+	) {
 	}
 
 	private record FocusTarget(ComponentPath path, AbstractScrollArea scrollArea) {

@@ -19,7 +19,9 @@ Stage 9B / 10 / 11 已合并为一份 **Fabric 26.2 首轮候选**。该候选�
 
 旧候选的 `latest.log` 显示会话进入 `FULL`、`revision=1`、`caps=0x7ef`，且没有 release 异常；但当时 F3 关闭，日志中没有 `MYGO_RELEASE SENT/RESULT`，所以这些信息不能定位失败发生在客户端发送、服务端结算还是结果回传层。release事务修复随后把本地释放延后到自定义包 `send` 成功之后；修复源码提交为`a6c3fa8cf157bded178d699bc0f68e7876812bc8`，其JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`。
 
-2026-08-17 用户完成三箭聚焦复验，三箭仍全部无法射出。该会话实际记录了连续的`action=0..8`，九次均被服务端接受、`expectedNext=1..9`，但全部结算为`INTERNAL_ERROR`且`projectiles=0`。这已把故障收窄到服务端真实release事务内部，而不是客户端未发、能力协商、action序号或`REJECTED_STATE`。当前安装的是**仅诊断候选**：不修玩法、不改协议，只在失败时记录`STATE_CHECK / AIM_RESOLUTION / CONTEXT_OPEN / VANILLA_RELEASE / SCOPE_COUNT / SCOPE_CLOSE / RESULT_BUILD`阶段和完整异常堆栈，同时保持原有fail-closed、缓存与重放语义。该候选全量83套件/462项通过，玩法JAR为`586,648`字节、SHA-256 `6A533493FCE4803818DA56B10A8231D3A4FBD7C793A3679EB9363977C0603041`，已安装且活动MyGO JAR为1个；上一事务修复包已按`CBBB060F`归档。下一步只需F3开启、静止满蓄力射一箭并完全退出，由Codex读取失败阶段与堆栈；在取得并修复真实抛点前仍不能宣称弓可用。
+2026-08-17 用户完成三箭聚焦复验，三箭仍全部无法射出。该会话实际记录了连续的`action=0..8`，九次均被服务端接受、`expectedNext=1..9`，但全部结算为`INTERNAL_ERROR`且`projectiles=0`。阶段化诊断随后闭合根因：在`VANILLA_RELEASE`中，`Projectile.shoot`的Mixin handler直接加载位于`mygo.mixins.json`定义包内的普通`ProjectileDirectionHook`，触发`IllegalClassLoadError`。诊断JAR `6A533493...603041`已作为历史证据归档，不再是当前安装候选。
+
+当前安装的是Task 1提交`f6e1f31cc3dc4249bc901dd36782ae75d90ef349`的包隔离**修复候选**：删除`ProjectileDirectionHook`，让`ProjectileMixin`直接调用公开的`AimActionContext.rotateProjectileDirection(...)`，且`MixinPackageIsolationTest`以明确的RED断言命名该helper并禁止定义包出现未登记类；`Args`仍只读写`0..2`，协议和玩法范围未扩张。独立只读复审无问题。干净全量构建为83套件/460项、`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均实际执行；唯一non-sources JAR为`586,096`字节、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`，328条目、0嵌套JAR、common源码客户端引用为0。安装前目标Minecraft/PCL2进程为0；旧诊断包已归档到`../旧版/2026-08-17--Stage9B-Mixin包隔离修复前诊断候选-6A533493/`，修复候选已复制到命名测试实例，构建/安装大小与SHA-256一致，活动MyGO JAR为1个。Codex没有启动游戏。自动证据与复制安装均不证明弓已在游戏内修复；唯一下一步是F3开启、完全静止、exact原版弓满蓄力释放一次、保存并完全退出，然后回复`修复一箭完成，游戏已关闭`。
 
 - Stage 9B 只竖切精确原版 `BowItem` 的松开释放：协议为 major `1` / minor `2`，Stage 9 required 能力新增 `RELEASE_USE`，而 `PROJECTILE_USE` 仍关闭。弩、三叉戟、食物、模组弓及其他非精确原版弓整次 `BYPASS`。只有服务端实际观察到 `projectileCount > 0`、结算为 `FIRED` 时才显示一次基础隐藏初始方向白点；低蓄力、无箭和 `NOT_FIRED` 不显示白点或红叉。
 - Stage 10 在服务端维护“完全松键、只受可预测地面摩擦”的 ghost：仅当真实玩家因连续可解释的自身推动武装、有效反向操作使实际速度至少早一个服务器 tick 进入精准区时发送一次成功事件。自然停车、ghost 同 tick 到阈值、碰撞/外力、空中、载具、落地残留和未知物理均静默。`COUNTER_STOP_SOUND` 只作为 optional capability 广告；客户端仅按本地开关与音量播放 `minecraft:ui.button.click`，不广播给附近玩家。
@@ -89,15 +91,16 @@ Stage 9B / 10 / 11 已合并为一份 **Fabric 26.2 首轮候选**。该候选�
 - [x] release事务修复候选自动验证：提交`a6c3fa8`，release相关11套件/61项与全量83套件/460项通过，双端编译成功，独立复审READY
 - [x] 构建并安装release修复候选：`584,251`字节，SHA-256 `CBBB060F...538D9B9`；旧故障包已按`BD41EA16`归档，安装哈希一致且活动MyGO JAR为1个
 - [x] 三箭聚焦复验完成：三箭仍全部不出；会话中的`action=0..8`全部为服务端`INTERNAL_ERROR`、`projectiles=0`
-- [x] 构建并安装仅增加失败阶段与完整异常堆栈的诊断候选：83套件/462项，SHA-256 `6A533493...603041`
-- [ ] F3开启、静止满蓄力只射1箭，完全退出后由Codex读取`failed closed at <STAGE>`与完整堆栈
+- [x] 历史诊断候选已归档：83套件/462项，SHA-256 `6A533493...603041`；其`VANILLA_RELEASE`堆栈闭合`ProjectileDirectionHook`的Mixin定义包`IllegalClassLoadError`根因
+- [x] 构建并安装包隔离修复候选：Task 1 `f6e1f31`经独立复审；83套件/460项、双端编译、唯一`586,096`字节JAR（SHA-256 `82C147FE...C4F9CEF`）、0嵌套JAR、归档/安装哈希一致、活动MyGO JAR为1个
+- [ ] F3开启、完全静止、exact原版弓满蓄力释放一次，保存并完全退出；回复`修复一箭完成，游戏已关闭`，再由Codex只读对账日志
 - [ ] Stage 9B / 10 / 11 完整单人有序验收、日志对账与专服验收
 
 配置保存在 `config/mygo-gameplay.json` 与 `config/mygo-client.json`。安装 Mod Menu 后可从
 游戏内打开当前有限菜单：客户端外观项即时预览并保存；本地玩法项只暂存给下一次完整
 启动，不会热改当前会话的配置 revision。当前尚无连接中玩法热重载和不依赖 Mod Menu 的
 独立入口，未装 Mod Menu 时仍可关闭游戏后编辑 JSON；CS/marker/框线颜色当前也只能通过 JSON
-精确编辑。**当前已安装诊断候选**保持 major `1` / minor `2`与既有玩法不变：Stage 9 required 集合在既有 Stage 8 bundle上
+精确编辑。**当前已安装包隔离修复候选**保持 major `1` / minor `2`与既有玩法不变，并保留既有七阶段诊断：Stage 9 required 集合在既有 Stage 8 bundle上
 原子加入 `RELEASE_USE`，另广告 optional `COUNTER_STOP_SOUND` 和诊断能力；`PROJECTILE_USE`不广告。
 旧端点缺少 Stage 9 required 位时不能静默进入 `FULL`。阶段 7A普通右键、阶段 8普通左键/挖掘
 与 Stage 9B exact `BowItem` release共用真实权威结算和全局动作顺序，其他复杂物品保持各自

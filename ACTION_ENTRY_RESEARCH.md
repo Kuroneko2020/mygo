@@ -1,7 +1,7 @@
 # MyGO 26.2 Fabric 动作入口勘察
 
 > 勘察日期：2026-08-06
-> 状态：2026-08-06只读勘察已完成；第15节记录Stage8实现冻结，第16节记录Stage9B exact原版弓源码、两轮实机失败与2026-08-17阶段化诊断候选。最新日志为九次连续`INTERNAL_ERROR`、`projectiles=0`；当前安装包只增加七阶段与完整堆栈，下一步仅做F3开启的静止满蓄力一箭。源码、自动测试、安装与玩家/专服验收继续分层记录。
+> 状态：2026-08-06只读勘察已完成；第15节记录Stage8实现冻结，第16节记录Stage9B exact原版弓源码、两轮实机失败与2026-08-17阶段化诊断。`VANILLA_RELEASE`堆栈已确认`ProjectileDirectionHook`违规位于Mixin定义包并触发`IllegalClassLoadError`；当前安装删除该helper的包隔离修复候选。唯一下一步是F3开启、完全静止、exact原版弓满蓄力一箭、保存并完全退出，回复`修复一箭完成，游戏已关闭`。源码、自动测试、安装与玩家/专服验收继续分层记录。
 > 目标版本：Minecraft `26.2`、Fabric Loader `0.19.3`、Fabric API `0.156.0+26.2`、Loom `1.17.17`。
 
 ## 1. 结论摘要
@@ -716,5 +716,7 @@ ensureHasSentCarriedItem()
 - 旧`latest.log`只确认`FULL revision=1 caps=0x7ef`且没有release异常；因F3关闭，没有`MYGO_RELEASE SENT/RESULT`，不能据此定位客户端发送、服务端结算或结果回传中的具体失败层。
 - 上述客户端事务已由修复源码提交`a6c3fa8cf157bded178d699bc0f68e7876812bc8`更新；release相关11套件/61项、全量83套件/460项、`compileJava`/`compileClientJava`均通过，独立复审READY。修复JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`，安装哈希一致且活动MyGO JAR为1个；旧故障包归档到`../旧版/2026-08-12--Stage9B首轮弓无法出箭版-BD41EA16/`。该包安装时尚未执行三箭复验，后续失败证据见下列新增条目。
 - 2026-08-17三箭复验仍全部无法出箭；日志中`action=0..8`九次release均被服务端接受并连续推进，却全部为`INTERNAL_ERROR`、`projectiles=0`。这排除了客户端未发、capability、action sequence和前置状态拒绝，把故障收窄到服务端真实release同步事务内部。
-- 当前诊断候选只增加`STATE_CHECK / AIM_RESOLUTION / CONTEXT_OPEN / VANILLA_RELEASE / SCOPE_COUNT / SCOPE_CLOSE / RESULT_BUILD`阶段与完整异常堆栈；原有`INTERNAL_ERROR`缓存、replay、fail-closed、payload、capability和成功路径不变。全量83套件/462项通过，JAR为`586,648`字节、SHA-256 `6A533493FCE4803818DA56B10A8231D3A4FBD7C793A3679EB9363977C0603041`，安装哈希一致且活动MyGO JAR为1个；上一`CBBB060F`包已归档。
-- 下一步只在F3开启、静止满蓄力条件下松开一箭并完全退出，再读取`failed closed at <STAGE>`与完整堆栈。该候选不构成弓已修复的证据。
+- 历史诊断候选只增加`STATE_CHECK / AIM_RESOLUTION / CONTEXT_OPEN / VANILLA_RELEASE / SCOPE_COUNT / SCOPE_CLOSE / RESULT_BUILD`阶段与完整异常堆栈；其`VANILLA_RELEASE`堆栈确认`ProjectileDirectionHook`作为普通helper位于`mygo.mixins.json`定义包并触发`IllegalClassLoadError`。原`6A533493...603041`JAR已归档。
+- Task 1最小修复删除`ProjectileDirectionHook`，`ProjectileMixin`改为直接调用公开`AimActionContext.rotateProjectileDirection(...)`；`Args 0..2`映射、owner/计数、协议、payload、capability、authority、缓存、replay、随机化与BYPASS均未变。`MixinPackageIsolationTest`的RED明确命名该helper，GREEN从配置允许集合拒绝定义包中额外顶层或内部类。独立复审approved。
+- 当前修复候选全量构建为83套件/460项、`0 failures / 0 errors / 0 skipped`，`compileJava`与`compileClientJava`均执行；唯一non-sources JAR为`586,096`字节、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`，328条目、0嵌套JAR、common客户端引用为0。旧诊断包已先归档，当前精确安装路径的大小/哈希与构建一致，活动MyGO JAR为1个；Codex没有启动游戏。
+- 唯一实机下一步为F3开启、完全静止、exact原版弓满蓄力松开一箭，保存并完全退出，回复`修复一箭完成，游戏已关闭`；随后只读对账`SENT -> FIRED`、`projectileCount > 0`与失败堆栈。在此之前不把自动证据或安装写成弓已修复，也不请求其他测试。

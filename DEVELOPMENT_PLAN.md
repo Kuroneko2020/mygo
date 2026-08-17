@@ -1,7 +1,7 @@
 # MyGO 26.2 Fabric 顺序开发计划
 
 > 最后更新：2026-08-17
-> 当前执行点：Stage 9B exact原版弓首轮与release事务修复后三箭复验均无法出箭；最新日志中的`action=0..8`九次结算全部为服务端`INTERNAL_ERROR`、`projectiles=0`。当前已构建并安装只增加七阶段与完整异常堆栈的诊断候选：83个套件/462项，玩法JAR `586,648`字节，SHA-256 `6A533493FCE4803818DA56B10A8231D3A4FBD7C793A3679EB9363977C0603041`；它不修玩法、不改协议。下一步只在F3开启、静止满蓄力条件下射1箭并完全退出，由Codex读取真实失败阶段与堆栈。阶段8E仍只有“核心连续路径简测可行”，完整长序列、边界回归与日志对账尚未完成。
+> 当前执行点：Stage 9B exact原版弓首轮与release事务修复后三箭复验均无法出箭；诊断已在`VANILLA_RELEASE`闭合`ProjectileDirectionHook`位于Mixin定义包导致的`IllegalClassLoadError`。Task 1的最小包隔离修复（删除helper、Mixin直接调用`AimActionContext`）已复审、构建并安装：83套件/460项，玩法JAR `586,096`字节，SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`，安装哈希一致且活动MyGO JAR为1个。自动证据不等于实机修复；下一步只在F3开启、完全静止、exact原版弓满蓄力条件下释放1箭、保存并完全退出，回复`修复一箭完成，游戏已关闭`。阶段8E仍只有“核心连续路径简测可行”，完整长序列、边界回归与日志对账尚未完成。
 > 玩法规则以 [`../MYGO_DESIGN_SPEC.md`](../MYGO_DESIGN_SPEC.md) 为准；实现证据与历史结果见 [`DEVELOPMENT_PROGRESS.md`](DEVELOPMENT_PROGRESS.md)。
 
 ## 状态规则
@@ -276,7 +276,7 @@
 - [x] 完整规格与 TDD过程记录在 `docs/superpowers/specs/2026-08-11-stage9a-aim-action-context-design.md` 和 `docs/superpowers/plans/2026-08-11-stage9a-aim-action-context.md`。
 - 边界：Stage 9A 的完成不能把 `PROJECTILE_USE / RELEASE_USE` 从 `BYPASS` 改成已支持。
 
-### 9B：原版弓释放竖切（两轮实机均失败，当前进入阶段化堆栈诊断）
+### 9B：原版弓释放竖切（两轮实机均失败；根因修复候选待一箭实机）
 
 - [x] 协议一次升级为 major `1` / minor `2`，Stage 9 required 原子加入 `RELEASE_USE`；`PROJECTILE_USE`保持关闭。
 - [x] 增加独立 release attempt/result、exact replay，并接入阶段 8 既有全局动作 FIFO/actionId。
@@ -291,9 +291,10 @@
 - [x] 完成合并候选最终自动验证：83 个套件、456 项测试全部通过；`compileJava / compileClientJava` 成功，玩法 JAR 为 `581,496` 字节、SHA-256 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`。
 - [x] 首轮安装版完成部分实机：CS准心/菜单、急停提示音、左右键与挖掘简测正常；exact原版弓静止与移动均不出箭，因此Stage 9B玩家验收失败。
 - [x] 三箭聚焦复验完成但仍失败：玩家观察三箭全部不出；日志中`action=0..8`全部被接受并连续推进，却均为`INTERNAL_ERROR`、`projectiles=0`，故障已定位在服务端release执行内部。
-- [x] 构建并安装仅增加诊断的候选：失败阶段覆盖`STATE_CHECK / AIM_RESOLUTION / CONTEXT_OPEN / VANILLA_RELEASE / SCOPE_COUNT / SCOPE_CLOSE / RESULT_BUILD`并输出完整异常堆栈，不改payload、capability、随机化或成功路径；83套件/462项通过，JAR为`586,648`字节、SHA-256 `6A533493FCE4803818DA56B10A8231D3A4FBD7C793A3679EB9363977C0603041`。
-- [ ] F3开启、静止满蓄力只射1箭，完全退出后由Codex读取`failed closed at <STAGE>`与完整堆栈；先针对真实抛点写回归并做最小修复。
-- [ ] 诊断修复通过后，再补无箭/低蓄力/多箭、非弓 `BYPASS`及完整阶段7A/8回归。
+- [x] 构建并安装历史诊断候选：失败阶段覆盖`STATE_CHECK / AIM_RESOLUTION / CONTEXT_OPEN / VANILLA_RELEASE / SCOPE_COUNT / SCOPE_CLOSE / RESULT_BUILD`并输出完整异常堆栈；其`VANILLA_RELEASE`堆栈闭合Mixin定义包普通helper的`IllegalClassLoadError`根因。该JAR `6A533493...603041`已归档。
+- [x] 最小修复：删除`ProjectileDirectionHook`，`ProjectileMixin`直接调用`AimActionContext.rotateProjectileDirection(...)`，保留`Args 0..2`映射；包隔离RED/GREEN与mutation-sensitive测试、独立复审、83套件/460项、双端编译、JAR结构和安装哈希均通过，当前安装SHA-256为`82C147FE...C4F9CEF`。
+- [ ] F3开启、完全静止、exact原版弓满蓄力只释放1箭，保存并完全退出；只回复`修复一箭完成，游戏已关闭`，再由Codex读取日志。未完成该对账前不请求其他测试。
+- [ ] 一箭日志确认后，再补无箭/低蓄力/多箭、非弓 `BYPASS`及完整阶段7A/8回归。
 
 ### 9C：其他原版动作与适配边界（待 9B 验证后）
 
@@ -395,4 +396,4 @@
 
 ## 当前下一步
 
-阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 中，CS准心/菜单、急停提示音、左右键和挖掘简测正常；exact原版弓首轮与release事务修复后的三箭复验均不出箭。最新日志已把故障收窄为服务端`action=0..8`九次连续`INTERNAL_ERROR`、`projectiles=0`。当前安装的`6A533493...603041`候选只增加七阶段与完整异常堆栈，不改玩法或协议；83套件/462项通过，上一`CBBB060F`包已归档。当前下一步不是继续整轮验收，而是按`TESTING_GUIDE.md`在F3开启、静止满蓄力条件下只射1箭并完全退出，由Codex读取`failed closed at <STAGE>`与堆栈。专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex不启动游戏。
+阶段 2～7A 已完成对应代码和集成服务器实机验收。阶段 8E 已完成既有自动验证、构建和安装，用户只简测确认核心连续路径可行；完整肉眼序列与日志对账仍未完成。Stage 9B / 10 / 11 中，CS准心/菜单、急停提示音、左右键和挖掘简测正常；exact原版弓首轮与release事务修复后的三箭复验均不出箭。诊断JAR `6A533493...603041`已在`VANILLA_RELEASE`确认`ProjectileDirectionHook`违规置于Mixin定义包并触发`IllegalClassLoadError`，现已归档。当前安装的是删除该helper的包隔离修复候选：83套件/460项、双端编译、唯一JAR SHA-256 `82C147FE...C4F9CEF`，构建/安装哈希一致、活动MyGO JAR为1个；自动证据不等于弓可用。当前下一步仅按`TESTING_GUIDE.md`：F3开启、完全静止、exact原版弓满蓄力射1箭、保存并完全退出，回复`修复一箭完成，游戏已关闭`，随后由Codex只读对账日志。专服、客户端-only真连接、模组物品兼容和完整Stage 11视觉矩阵仍是独立门槛。Codex不启动游戏。

@@ -19,6 +19,8 @@ MyGO 把 CS 风格的“速度决定精度”规则应用到 Minecraft 的通用
 
 安装前两次只读 CIM 门禁均确认 `PCL2.exe` 与目标实例/Minecraft client Java 进程为 0。旧安装包（`586,096` 字节、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`）已复制并校验到 `../旧版/2026-08-18--Stage9C1-Stage11A安装前-82C147FE/mygo-0.1.0.jar`；combined JAR 已一次性安装到命名测试实例，安装大小/哈希与构建一致，`mods` 下活动 `mygo*.jar` 恰为 1。Codex 未删除旧包、未启动 Minecraft。
 
+包含代码基线 `e2a0db2`、候选文档及审查收尾的公开候选提交 `e7980ba9a27f53aea21b0c967b5a4d5df3c35acb` 已普通快进到公开 [`main`](https://github.com/Kuroneko2020/mygo)。功能分支 Actions [`32053890170`](https://github.com/Kuroneko2020/mygo/actions/runs/32053890170) 与 `main` Actions [`32054441312`](https://github.com/Kuroneko2020/mygo/actions/runs/32054441312) 均成功；本条后续公开证据记录不改变上述代码基线、JAR或安装状态。
+
 Stage 9B 的旧“一箭阻断”已经由玩家与日志共同解除：玩家已看见修复后的箭，并确认移动、低蓄力和无箭行为正常；日志包含 `FIRED`，且移动释放有非零 hidden offset。弓使用时原版自带减速仍按**释放瞬间真实速度**决定精度，用户接受这一设计，不做速度补偿。Stage 9C-1 将协议升级为 `1.3`，以 bit 11 的 `TRIDENT_RELEASE` 原子加入 required bundle；只接管正在使用的 exact 原版 `TridentItem` 普通投掷，任意 spin-attack effect（含 Riptide/激流）、`TridentItem` 子类和非使用状态完整 `BYPASS`。Stage 11A 将 config 升级到 v3，并在菜单中实现 CS主体/中心点、CS边框、目标框、成功marker、失败marker五个严格 `#AARRGGBB` 编辑器及事务预览/保存/回滚；`e2a0db2` 还修复 style/boolean toggle 重建后滚动位置归零。以上三叉戟、五色、alpha、rollback、鼠标焦点/滚动及专服行为仍待玩家/专服验收，不能从自动测试或安装外推。
 
 Stage 9B / 10 / 11 已合并为一份 **Fabric 26.2 首轮候选**。该候选此前的最终 `clean build` 执行了 83 个测试套件、456 项测试，`0 failures / 0 errors / 0 skipped`，`compileJava` 与 `compileClientJava` 均成功；玩法 JAR 为 `581,496` 字节，SHA-256 为 `BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，无嵌套 JAR。随后安装并完成的首轮玩家检查不能记为整批通过：CS 准心与菜单、急停提示音、左右键和挖掘简测均正常，但精确原版弓无论静止还是移动都无法射出箭，因此 Stage 9B 玩家验收失败。

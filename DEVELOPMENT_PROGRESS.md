@@ -42,6 +42,7 @@
 - 精确实例根为`F:\Games\Game\MC\PCL2\.minecraft\versions\mygo测试`，精确归档根为`C:\Users\kongd\Desktop\Agent流水线\Minecraft\模组开发\MyGO\旧版`。覆盖前两次只读CIM检查均为0 blocker；没有结束任何进程。
 - 被替换安装包为586,096字节、SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`；已先复制并按原hash/size验证到`../旧版/2026-08-18--Stage9C1-Stage11A安装前-82C147FE/mygo-0.1.0.jar`，未删除旧包。
 - combined JAR只安装一次到`F:\Games\Game\MC\PCL2\.minecraft\versions\mygo测试\mods\mygo-0.1.0.jar`。installed为610,256字节、SHA-256 `DAB6E6FAB84E0FF862A13329560D9D3D9A3132403E3C835B5F06BAD72CEDE2F8`，与build一致；`mods`下恰好1个`mygo*.jar`。Codex未启动Minecraft、`runClient`或`runServer`。
+- 公开候选提交`e7980ba9a27f53aea21b0c967b5a4d5df3c35acb`包含代码基线`e2a0db2`、候选文档与最终审查措辞收尾，已由`7d70bdf`普通快进到公开`main`，未使用force。功能分支Actions `32053890170`与`main` Actions `32054441312`均成功；后续只记录这份公开证据的文档提交不改变代码、JAR或安装状态。
 
 ### 当前证据边界
 

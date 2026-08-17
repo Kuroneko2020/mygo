@@ -9,8 +9,6 @@ import java.util.Objects;
 
 /** Minecraft-independent conversion from appearance values to fill commands. */
 public final class CsCrosshairLayout {
-	private static final int OUTLINE_ARGB = 0xFF000000;
-
 	private CsCrosshairLayout() {
 	}
 
@@ -72,7 +70,13 @@ public final class CsCrosshairLayout {
 		if (config.outline()) {
 			int outline = roundedPixels(config.outlineThickness());
 			for (RawRect rect : colorRects) {
-				addClipped(commands, rect.expanded(outline), viewportWidth, viewportHeight, OUTLINE_ARGB);
+				addClipped(
+						commands,
+						rect.expanded(outline),
+						viewportWidth,
+						viewportHeight,
+						config.outlineColorArgb()
+				);
 			}
 		}
 		for (RawRect rect : colorRects) {

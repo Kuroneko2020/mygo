@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CsCrosshairLayoutTest {
 	private static final int COLOR = 0x7F12AB34;
+	private static final int OUTLINE_COLOR = 0x40123456;
 	private static final CrosshairGapMath.ProjectedGap MOVEMENT =
 			new CrosshairGapMath.ProjectedGap(6, 8);
 
@@ -70,7 +71,7 @@ class CsCrosshairLayoutTest {
 				CsCrosshairStyle.STYLE_4_STATIC,
 				4.0, 1.0, 3.0,
 				true, true, 1.0,
-				COLOR, false, 1.0
+				COLOR, false, OUTLINE_COLOR, 1.0
 		);
 
 		assertEquals(List.of(
@@ -82,26 +83,29 @@ class CsCrosshairLayoutTest {
 	}
 
 	@Test
-	void outlinesAreOpaqueBlackExpandedCommandsBeforeAlphaPreservingColor() {
+	void outlinesUseConfiguredColorBeforeAlphaPreservingBodyCommands() {
 		CsCrosshairConfig config = new CsCrosshairConfig(
 				CsCrosshairStyle.STYLE_4_STATIC,
 				4.0, 1.0, 3.0,
 				false, true, 1.0,
-				COLOR, true, 1.0
+				COLOR, true, OUTLINE_COLOR, 1.0
 		);
 
 		assertEquals(List.of(
-				new CsCrosshairRect(42, 39, 6, 3, 0xFF000000),
-				new CsCrosshairRect(53, 39, 6, 3, 0xFF000000),
-				new CsCrosshairRect(49, 32, 3, 6, 0xFF000000),
-				new CsCrosshairRect(49, 43, 3, 6, 0xFF000000),
-				new CsCrosshairRect(49, 39, 3, 3, 0xFF000000),
+				new CsCrosshairRect(42, 39, 6, 3, OUTLINE_COLOR),
+				new CsCrosshairRect(53, 39, 6, 3, OUTLINE_COLOR),
+				new CsCrosshairRect(49, 32, 3, 6, OUTLINE_COLOR),
+				new CsCrosshairRect(49, 43, 3, 6, OUTLINE_COLOR),
+				new CsCrosshairRect(49, 39, 3, 3, OUTLINE_COLOR),
 				rect(43, 40, 4, 1),
 				rect(54, 40, 4, 1),
 				rect(50, 33, 1, 4),
 				rect(50, 44, 1, 4),
 				rect(50, 40, 1, 1)
 		), compute(config));
+		List<CsCrosshairRect> commands = compute(config);
+		assertEquals(OUTLINE_COLOR, commands.getFirst().argb());
+		assertEquals(COLOR, commands.get(commands.size() / 2).argb());
 	}
 
 	@Test
@@ -110,7 +114,7 @@ class CsCrosshairLayoutTest {
 				CsCrosshairStyle.STYLE_4_STATIC,
 				4.0, 1.0, -2.0,
 				false, false, 1.0,
-				COLOR, false, 1.0
+				COLOR, false, OUTLINE_COLOR, 1.0
 		);
 
 		assertEquals(List.of(
@@ -127,13 +131,13 @@ class CsCrosshairLayoutTest {
 				CsCrosshairStyle.STYLE_4_STATIC,
 				1.0, 2.0, 0.0,
 				false, false, 1.0,
-				COLOR, false, 1.0
+				COLOR, false, OUTLINE_COLOR, 1.0
 		);
 		CsCrosshairConfig odd = new CsCrosshairConfig(
 				CsCrosshairStyle.STYLE_4_STATIC,
 				0.5, 3.0, 0.0,
 				false, false, 1.0,
-				COLOR, false, 1.0
+				COLOR, false, OUTLINE_COLOR, 1.0
 		);
 
 		assertEquals(new CsCrosshairRect(49, 40, 1, 2, COLOR), compute(even).getFirst());
@@ -148,7 +152,7 @@ class CsCrosshairLayoutTest {
 				CsCrosshairStyle.STYLE_4_STATIC,
 				1.0, 2.0, 0.0,
 				false, true, 2.0,
-				COLOR, false, 1.0
+				COLOR, false, OUTLINE_COLOR, 1.0
 		);
 
 		assertEquals(List.of(
@@ -175,7 +179,7 @@ class CsCrosshairLayoutTest {
 				CsCrosshairStyle.STYLE_4_STATIC,
 				4.0, 3.0, 0.0,
 				false, false, 1.0,
-				COLOR, false, 1.0
+				COLOR, false, OUTLINE_COLOR, 1.0
 		);
 		List<CsCrosshairRect> actual = CsCrosshairLayout.compute(
 				3, 3, 1, 1, config,
@@ -222,7 +226,7 @@ class CsCrosshairLayoutTest {
 				style,
 				4.0, 1.0, 3.0,
 				false, false, 1.0,
-				COLOR, false, 1.0
+				COLOR, false, OUTLINE_COLOR, 1.0
 		);
 	}
 

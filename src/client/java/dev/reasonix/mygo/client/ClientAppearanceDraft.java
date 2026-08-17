@@ -62,7 +62,7 @@ final class ClientAppearanceDraft {
 		return withCrosshair(new CsCrosshairConfig(
 				value, cs.length(), cs.thickness(), cs.gap(), cs.tStyle(),
 				cs.centerDot(), cs.centerDotSize(), cs.colorArgb(),
-				cs.outline(), cs.outlineThickness()
+				cs.outline(), cs.outlineColorArgb(), cs.outlineThickness()
 		));
 	}
 
@@ -71,7 +71,7 @@ final class ClientAppearanceDraft {
 		return withCrosshair(new CsCrosshairConfig(
 				cs.style(), value, cs.thickness(), cs.gap(), cs.tStyle(),
 				cs.centerDot(), cs.centerDotSize(), cs.colorArgb(),
-				cs.outline(), cs.outlineThickness()
+				cs.outline(), cs.outlineColorArgb(), cs.outlineThickness()
 		));
 	}
 
@@ -80,7 +80,7 @@ final class ClientAppearanceDraft {
 		return withCrosshair(new CsCrosshairConfig(
 				cs.style(), cs.length(), value, cs.gap(), cs.tStyle(),
 				cs.centerDot(), cs.centerDotSize(), cs.colorArgb(),
-				cs.outline(), cs.outlineThickness()
+				cs.outline(), cs.outlineColorArgb(), cs.outlineThickness()
 		));
 	}
 
@@ -89,7 +89,7 @@ final class ClientAppearanceDraft {
 		return withCrosshair(new CsCrosshairConfig(
 				cs.style(), cs.length(), cs.thickness(), value, cs.tStyle(),
 				cs.centerDot(), cs.centerDotSize(), cs.colorArgb(),
-				cs.outline(), cs.outlineThickness()
+				cs.outline(), cs.outlineColorArgb(), cs.outlineThickness()
 		));
 	}
 
@@ -98,7 +98,7 @@ final class ClientAppearanceDraft {
 		return withCrosshair(new CsCrosshairConfig(
 				cs.style(), cs.length(), cs.thickness(), cs.gap(), value,
 				cs.centerDot(), cs.centerDotSize(), cs.colorArgb(),
-				cs.outline(), cs.outlineThickness()
+				cs.outline(), cs.outlineColorArgb(), cs.outlineThickness()
 		));
 	}
 
@@ -107,7 +107,7 @@ final class ClientAppearanceDraft {
 		return withCrosshair(new CsCrosshairConfig(
 				cs.style(), cs.length(), cs.thickness(), cs.gap(), cs.tStyle(),
 				value, cs.centerDotSize(), cs.colorArgb(),
-				cs.outline(), cs.outlineThickness()
+				cs.outline(), cs.outlineColorArgb(), cs.outlineThickness()
 		));
 	}
 
@@ -116,7 +116,7 @@ final class ClientAppearanceDraft {
 		return withCrosshair(new CsCrosshairConfig(
 				cs.style(), cs.length(), cs.thickness(), cs.gap(), cs.tStyle(),
 				cs.centerDot(), cs.centerDotSize(), cs.colorArgb(),
-				value, cs.outlineThickness()
+				value, cs.outlineColorArgb(), cs.outlineThickness()
 		));
 	}
 

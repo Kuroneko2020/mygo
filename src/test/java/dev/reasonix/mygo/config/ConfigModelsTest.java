@@ -92,6 +92,7 @@ class ConfigModelsTest {
 		assertEquals(1.0, config.centerDotSize());
 		assertEquals(0xFF00FF00, config.colorArgb());
 		assertTrue(config.outline());
+		assertEquals(0xFF000000, config.outlineColorArgb());
 		assertEquals(1.0, config.outlineThickness());
 	}
 
@@ -109,6 +110,7 @@ class ConfigModelsTest {
 				defaults.centerDotSize(),
 				defaults.colorArgb(),
 				defaults.outline(),
+				defaults.outlineColorArgb(),
 				defaults.outlineThickness()
 		));
 
@@ -146,6 +148,7 @@ class ConfigModelsTest {
 				1.0,
 				Integer.MIN_VALUE,
 				false,
+				0,
 				1.0
 		);
 		CsCrosshairConfig maximum = new CsCrosshairConfig(
@@ -158,13 +161,16 @@ class ConfigModelsTest {
 				8.0,
 				Integer.MAX_VALUE,
 				true,
+				Integer.MIN_VALUE,
 				4.0
 		);
 
 		assertEquals(-8.0, minimum.gap());
 		assertEquals(Integer.MIN_VALUE, minimum.colorArgb());
+		assertEquals(0, minimum.outlineColorArgb());
 		assertEquals(32.0, maximum.length());
 		assertEquals(Integer.MAX_VALUE, maximum.colorArgb());
+		assertEquals(Integer.MIN_VALUE, maximum.outlineColorArgb());
 	}
 
 	@Test
@@ -184,7 +190,7 @@ class ConfigModelsTest {
 		assertThrows(
 				IllegalArgumentException.class,
 				() -> new GameplayConfig(
-						3,
+						4,
 						true,
 						true,
 						true,
@@ -394,6 +400,7 @@ class ConfigModelsTest {
 				centerDotSize,
 				source.colorArgb(),
 				source.outline(),
+				source.outlineColorArgb(),
 				outlineThickness
 		);
 	}

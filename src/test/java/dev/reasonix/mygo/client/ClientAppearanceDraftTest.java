@@ -32,6 +32,10 @@ class ClientAppearanceDraftTest {
 		assertEquals(original.csCrosshair().colorArgb(), changed.csCrosshair().colorArgb());
 		assertEquals(original.csCrosshair().outline(), changed.csCrosshair().outline());
 		assertEquals(
+				original.csCrosshair().outlineColorArgb(),
+				changed.csCrosshair().outlineColorArgb()
+		);
+		assertEquals(
 				original.csCrosshair().outlineThickness(),
 				changed.csCrosshair().outlineThickness()
 		);
@@ -80,6 +84,7 @@ class ClientAppearanceDraftTest {
 		assertFalse(changed.csCrosshair().centerDot());
 		assertEquals(0x7F123456, changed.csCrosshair().colorArgb());
 		assertTrue(changed.csCrosshair().outline());
+		assertEquals(0x40123456, changed.csCrosshair().outlineColorArgb());
 		assertTrue(changed.vanillaCrosshairDynamicSpreadEnabled());
 		assertFalse(changed.centerDotEnabled());
 		assertTrue(changed.blockTargetFrameEnabled());
@@ -120,7 +125,7 @@ class ClientAppearanceDraftTest {
 	}
 
 	@Test
-	void resetUsesVersionTwoDefaultsWhileCancelAlwaysRestoresTheOpeningSnapshot() {
+	void resetUsesVersionThreeDefaultsWhileCancelAlwaysRestoresTheOpeningSnapshot() {
 		ClientAppearanceConfig original = nonDefaultAppearance();
 		ClientAppearanceDraft edited = ClientAppearanceDraft.from(original)
 				.withStyle(CsCrosshairStyle.STYLE_3_DYNAMIC)
@@ -128,7 +133,7 @@ class ClientAppearanceDraftTest {
 				.withCounterStopSoundVolume(0.1);
 
 		assertEquals(ClientAppearanceConfig.defaults(), edited.reset().toConfig());
-		assertEquals(2, edited.reset().toConfig().formatVersion());
+		assertEquals(3, edited.reset().toConfig().formatVersion());
 		assertEquals(original, edited.cancelledConfig());
 		assertEquals(original, edited.reset().cancelledConfig());
 	}
@@ -144,6 +149,7 @@ class ClientAppearanceDraftTest {
 				2.0,
 				0x7F123456,
 				false,
+				0x40123456,
 				4.0
 		);
 		return new ClientAppearanceConfig(

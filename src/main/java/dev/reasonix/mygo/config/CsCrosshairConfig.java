@@ -13,6 +13,7 @@ public record CsCrosshairConfig(
 		double centerDotSize,
 		int colorArgb,
 		boolean outline,
+		int outlineColorArgb,
 		double outlineThickness
 ) {
 	public CsCrosshairConfig {
@@ -35,6 +36,7 @@ public record CsCrosshairConfig(
 				1.0,
 				0xFF00FF00,
 				true,
+				0xFF000000,
 				1.0
 		);
 	}

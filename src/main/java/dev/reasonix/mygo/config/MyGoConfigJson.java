@@ -175,6 +175,7 @@ public final class MyGoConfigJson {
 		json.addProperty("centerDotSize", config.centerDotSize());
 		json.addProperty("colorArgb", config.colorArgb());
 		json.addProperty("outline", config.outline());
+		json.addProperty("outlineColorArgb", config.outlineColorArgb());
 		json.addProperty("outlineThickness", config.outlineThickness());
 		return json;
 	}
@@ -198,6 +199,7 @@ public final class MyGoConfigJson {
 				readDouble(json, "centerDotSize"),
 				readInt(json, "colorArgb"),
 				readBoolean(json, "outline"),
+				readInt(json, "outlineColorArgb"),
 				readDouble(json, "outlineThickness")
 		);
 	}
@@ -320,10 +322,24 @@ public final class MyGoConfigJson {
 		if (sourceVersion == 1) {
 			if (documentKind == DocumentKind.CLIENT_APPEARANCE
 					&& !root.has("csCrosshair")) {
-				root.add("csCrosshair", encodeCsCrosshair(CsCrosshairConfig.defaults()));
+				JsonObject versionTwoCrosshair = encodeCsCrosshair(CsCrosshairConfig.defaults());
+				versionTwoCrosshair.remove("outlineColorArgb");
+				root.add("csCrosshair", versionTwoCrosshair);
 			}
 			root.addProperty("formatVersion", 2);
 			return 2;
+		}
+		if (sourceVersion == 2) {
+			if (documentKind == DocumentKind.CLIENT_APPEARANCE) {
+				JsonObject crosshair = readObject(root, "csCrosshair");
+				addIfAbsent(
+						crosshair,
+						"outlineColorArgb",
+						CsCrosshairConfig.defaults().outlineColorArgb()
+				);
+			}
+			root.addProperty("formatVersion", 3);
+			return 3;
 		}
 		throw new MyGoConfigException("No migration exists from formatVersion " + sourceVersion);
 	}

@@ -121,7 +121,7 @@ class MyGoConfigFileTest {
 	void legacyPrimaryIsReportedAsNeedingPersistence() throws Exception {
 		Path path = temporaryDirectory.resolve("legacy.json");
 		String legacy = MyGoConfigJson.encodeClientAppearance(ClientAppearanceConfig.defaults())
-				.replaceFirst("\\s*\\\"formatVersion\\\"\\s*:\\s*2\\s*,", "");
+				.replaceFirst("\\s*\\\"formatVersion\\\"\\s*:\\s*3\\s*,", "");
 		Files.writeString(path, legacy, StandardCharsets.UTF_8);
 		MyGoConfigFile<ClientAppearanceConfig> file = MyGoConfigFile.clientAppearance(path);
 

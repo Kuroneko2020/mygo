@@ -6,19 +6,24 @@ import dev.reasonix.mygo.config.ClientAppearanceConfig;
 import dev.reasonix.mygo.config.CsCrosshairStyle;
 import dev.reasonix.mygo.config.MyGoConfigException;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.ScrollableLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiFunction;
@@ -33,10 +38,17 @@ final class ClientAppearanceConfigScreen extends Screen {
 	);
 	private static final int CONTROL_HEIGHT = 20;
 	private static final int CONTROL_SPACING = 4;
+	private static final int COLOR_SWATCH_SIZE = 20;
 	private final Screen parent;
 	private final ClientConfigManager manager;
 	private final ClientRuntimeState runtime;
+	private final EnumMap<ColorField, ArgbEditorState> colorEditors =
+			new EnumMap<>(ColorField.class);
+	private final EnumMap<ColorField, ColorEditorWidgets> colorWidgets =
+			new EnumMap<>(ColorField.class);
 	private ClientAppearanceDraft draft;
+	private Button doneButton;
+	private ColorFocusSnapshot colorFocusSnapshot;
 	private Component errorMessage;
 	private boolean finished;
 
@@ -45,11 +57,14 @@ final class ClientAppearanceConfigScreen extends Screen {
 		this.parent = parent;
 		this.manager = MyGoClient.configManager();
 		this.runtime = MyGoClient.runtime();
-		this.draft = ClientAppearanceDraft.from(manager.current());
+		ClientAppearanceConfig current = manager.current();
+		this.draft = ClientAppearanceDraft.from(current);
+		setColorEditorsFrom(current);
 	}
 
 	@Override
 	protected void init() {
+		colorWidgets.clear();
 		addCenteredNote(
 				Component.translatable("mygo.config.appearance.preview_note")
 						.withStyle(ChatFormatting.GRAY),
@@ -133,6 +148,11 @@ final class ClientAppearanceConfigScreen extends Screen {
 				value -> draft.withGap(value),
 				current.csCrosshairEnabled()
 		));
+		content.addChild(colorEditor(
+				contentWidth,
+				ColorField.CS_BODY,
+				"mygo.config.appearance.cs.color"
+		));
 		content.addChild(toggle(
 				contentWidth,
 				"mygo.config.appearance.cs.t_style",
@@ -154,17 +174,16 @@ final class ClientAppearanceConfigScreen extends Screen {
 				ClientAppearanceDraft::withOutline,
 				current.csCrosshairEnabled()
 		));
+		content.addChild(colorEditor(
+				contentWidth,
+				ColorField.CS_OUTLINE,
+				"mygo.config.appearance.cs.outline_color"
+		));
 		content.addChild(note(
 				"mygo.config.appearance.cs.style5_note",
 				contentWidth,
 				ChatFormatting.GRAY
 		));
-		content.addChild(note(
-				"mygo.config.appearance.cs.color_note",
-				contentWidth,
-				ChatFormatting.GOLD
-		));
-
 		AbstractWidget vanillaSpread = toggle(
 				contentWidth,
 				"mygo.config.appearance.dynamic_spread",
@@ -208,6 +227,11 @@ final class ClientAppearanceConfigScreen extends Screen {
 				value -> draft.withFrameWidth((float) value),
 				true
 		));
+		content.addChild(colorEditor(
+				contentWidth,
+				ColorField.FRAME,
+				"mygo.config.appearance.frame_color"
+		));
 		content.addChild(toggle(
 				contentWidth,
 				"mygo.config.appearance.action_marker",
@@ -229,6 +253,16 @@ final class ClientAppearanceConfigScreen extends Screen {
 						ClientAppearanceDraft::withActionMarkerDuration
 				),
 				true
+		));
+		content.addChild(colorEditor(
+				contentWidth,
+				ColorField.ACCEPTED_MARKER,
+				"mygo.config.appearance.accepted_marker_color"
+		));
+		content.addChild(colorEditor(
+				contentWidth,
+				ColorField.REJECTED_MARKER,
+				"mygo.config.appearance.rejected_marker_color"
 		));
 		content.addChild(toggle(
 				contentWidth,
@@ -275,10 +309,11 @@ final class ClientAppearanceConfigScreen extends Screen {
 		int buttonWidth = (footerWidth - gap * 2) / 3;
 		int x = (this.width - footerWidth) / 2;
 		int y = this.height - 28;
-		this.addRenderableWidget(Button.builder(
+		doneButton = this.addRenderableWidget(Button.builder(
 				CommonComponents.GUI_DONE,
 				button -> saveAndClose()
 		).bounds(x, y, buttonWidth, CONTROL_HEIGHT).build());
+		doneButton.active = allColorEditorsValid();
 		this.addRenderableWidget(Button.builder(
 				Component.translatable("mygo.config.reset"),
 				button -> resetDefaults()
@@ -287,6 +322,127 @@ final class ClientAppearanceConfigScreen extends Screen {
 				CommonComponents.GUI_CANCEL,
 				button -> cancelAndClose()
 		).bounds(x + (buttonWidth + gap) * 2, y, buttonWidth, CONTROL_HEIGHT).build());
+	}
+
+	private LinearLayout colorEditor(int width, ColorField field, String translationKey) {
+		Component label = Component.translatable(translationKey);
+		ArgbEditorState state = colorEditors.get(field);
+		MultiLineTextWidget labelWidget = new MultiLineTextWidget(label, this.font)
+				.setMaxWidth(width);
+		ColorEditBox input = new ColorEditBox(
+				this.font,
+				width - COLOR_SWATCH_SIZE - CONTROL_SPACING,
+				CONTROL_HEIGHT,
+				label
+		);
+		input.setMaxLength(32);
+		input.setValue(state.rawText());
+
+		ColorSwatch swatch = new ColorSwatch(label, state.lastValidArgb(), !state.valid());
+		MultiLineTextWidget error = new MultiLineTextWidget(
+				Component.translatable("mygo.config.appearance.color_error")
+						.withStyle(ChatFormatting.RED),
+				this.font
+		).setMaxWidth(width);
+		error.visible = !state.valid();
+		colorWidgets.put(field, new ColorEditorWidgets(input, swatch, error));
+
+		input.setResponder(rawText -> {
+			ArgbEditorState.EditResult result = colorEditors.get(field).edit(rawText);
+			colorEditors.put(field, result.state());
+			updateColorWidgets(field);
+			if (result.acceptedArgb().isPresent()) {
+				int argb = result.acceptedArgb().getAsInt();
+				draft = switch (field) {
+					case CS_BODY -> draft.withCsColor(argb);
+					case CS_OUTLINE -> draft.withCsOutlineColor(argb);
+					case FRAME -> draft.withFrameColor(argb);
+					case ACCEPTED_MARKER -> draft.withAcceptedMarkerColor(argb);
+					case REJECTED_MARKER -> draft.withRejectedMarkerColor(argb);
+				};
+				preview();
+			}
+			doneButton.active = allColorEditorsValid();
+		});
+
+		LinearLayout inputRow = LinearLayout.horizontal().spacing(CONTROL_SPACING);
+		inputRow.addChild(input);
+		inputRow.addChild(swatch);
+		LinearLayout editor = LinearLayout.vertical().spacing(1);
+		editor.addChild(labelWidget);
+		editor.addChild(inputRow);
+		editor.addChild(error);
+		return editor;
+	}
+
+	private void updateColorWidgets(ColorField field) {
+		ArgbEditorState state = colorEditors.get(field);
+		ColorEditorWidgets widgets = colorWidgets.get(field);
+		widgets.swatch().setState(state.lastValidArgb(), !state.valid());
+		widgets.error().visible = !state.valid();
+	}
+
+	private boolean allColorEditorsValid() {
+		for (ColorField field : ColorField.values()) {
+			ArgbEditorState state = colorEditors.get(field);
+			if (state == null || !state.valid()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private void setColorEditorsFrom(ClientAppearanceConfig config) {
+		colorEditors.put(ColorField.CS_BODY, ArgbEditorState.fromArgb(
+				config.csCrosshair().colorArgb()
+		));
+		colorEditors.put(ColorField.CS_OUTLINE, ArgbEditorState.fromArgb(
+				config.csCrosshair().outlineColorArgb()
+		));
+		colorEditors.put(ColorField.FRAME, ArgbEditorState.fromArgb(config.frameColor()));
+		colorEditors.put(ColorField.ACCEPTED_MARKER, ArgbEditorState.fromArgb(
+				config.acceptedMarkerColor()
+		));
+		colorEditors.put(ColorField.REJECTED_MARKER, ArgbEditorState.fromArgb(
+				config.rejectedMarkerColor()
+		));
+	}
+
+	@Override
+	protected void rebuildWidgets() {
+		colorFocusSnapshot = null;
+		for (ColorField field : ColorField.values()) {
+			ColorEditorWidgets widgets = colorWidgets.get(field);
+			if (widgets != null && widgets.input() == getFocused()) {
+				colorFocusSnapshot = new ColorFocusSnapshot(
+						field,
+						widgets.input().getCursorPosition(),
+						widgets.input().getHighlightPos()
+				);
+				break;
+			}
+		}
+
+		super.rebuildWidgets();
+
+		ColorFocusSnapshot snapshot = colorFocusSnapshot;
+		colorFocusSnapshot = null;
+		if (snapshot == null) {
+			return;
+		}
+		ColorEditorWidgets widgets = colorWidgets.get(snapshot.field());
+		if (widgets == null) {
+			return;
+		}
+		EditBox input = widgets.input();
+		setInitialFocus(input);
+		int textLength = input.getValue().length();
+		input.setCursorPosition(clampTextIndex(snapshot.cursor(), textLength));
+		input.setHighlightPos(clampTextIndex(snapshot.highlight(), textLength));
+	}
+
+	private static int clampTextIndex(int index, int textLength) {
+		return Math.max(0, Math.min(index, textLength));
 	}
 
 	private AbstractWidget toggle(
@@ -368,12 +524,18 @@ final class ClientAppearanceConfigScreen extends Screen {
 
 	private void resetDefaults() {
 		draft = draft.reset();
-		preview();
+		setColorEditorsFrom(draft.toConfig());
+		colorFocusSnapshot = null;
+		clearFocus();
 		errorMessage = null;
+		preview();
 		this.rebuildWidgets();
 	}
 
 	private void saveAndClose() {
+		if (!allColorEditorsValid()) {
+			return;
+		}
 		ClientAppearanceConfig replacement = draft.toConfig();
 		try {
 			manager.save(replacement);
@@ -388,6 +550,9 @@ final class ClientAppearanceConfigScreen extends Screen {
 			);
 			ClientAppearanceConfig original = draft.cancelledConfig();
 			draft = ClientAppearanceDraft.from(original);
+			setColorEditorsFrom(original);
+			colorFocusSnapshot = null;
+			clearFocus();
 			runtime.applyAppearance(original);
 			errorMessage = Component.translatable("mygo.config.appearance.save_failed");
 			this.rebuildWidgets();
@@ -434,6 +599,89 @@ final class ClientAppearanceConfigScreen extends Screen {
 			case STYLE_4_STATIC -> "mygo.config.appearance.cs.style_4";
 			case STYLE_5_LEGACY -> "mygo.config.appearance.cs.style_5";
 		});
+	}
+
+	private enum ColorField {
+		CS_BODY,
+		CS_OUTLINE,
+		FRAME,
+		ACCEPTED_MARKER,
+		REJECTED_MARKER
+	}
+
+	private record ColorEditorWidgets(
+			ColorEditBox input,
+			ColorSwatch swatch,
+			MultiLineTextWidget error
+	) {
+	}
+
+	private record ColorFocusSnapshot(ColorField field, int cursor, int highlight) {
+	}
+
+	private static final class ColorEditBox extends EditBox {
+		private int highlightPosition;
+
+		private ColorEditBox(Font font, int width, int height, Component label) {
+			super(font, width, height, label);
+		}
+
+		@Override
+		public void setHighlightPos(int position) {
+			super.setHighlightPos(position);
+			highlightPosition = clampTextIndex(position, getValue().length());
+		}
+
+		private int getHighlightPos() {
+			return highlightPosition;
+		}
+	}
+
+	private static final class ColorSwatch extends AbstractWidget {
+		private int lastValidArgb;
+		private boolean invalid;
+
+		private ColorSwatch(Component label, int lastValidArgb, boolean invalid) {
+			super(0, 0, COLOR_SWATCH_SIZE, COLOR_SWATCH_SIZE, label);
+			setState(lastValidArgb, invalid);
+		}
+
+		private void setState(int lastValidArgb, boolean invalid) {
+			this.lastValidArgb = lastValidArgb;
+			this.invalid = invalid;
+		}
+
+		@Override
+		protected void extractWidgetRenderState(
+				GuiGraphicsExtractor graphics,
+				int mouseX,
+				int mouseY,
+				float partialTick
+		) {
+			int left = getX() + 1;
+			int top = getY() + 1;
+			int right = getRight() - 1;
+			int bottom = getBottom() - 1;
+			int middleX = (left + right) / 2;
+			int middleY = (top + bottom) / 2;
+			graphics.fill(left, top, middleX, middleY, 0xFFC0C0C0);
+			graphics.fill(middleX, top, right, middleY, 0xFFFFFFFF);
+			graphics.fill(left, middleY, middleX, bottom, 0xFFFFFFFF);
+			graphics.fill(middleX, middleY, right, bottom, 0xFFC0C0C0);
+			graphics.fill(left, top, right, bottom, lastValidArgb);
+			graphics.outline(
+					getX(),
+					getY(),
+					getWidth(),
+					getHeight(),
+					invalid ? 0xFFFF5555 : 0xFF808080
+			);
+		}
+
+		@Override
+		protected void updateWidgetNarration(NarrationElementOutput output) {
+			output.add(NarratedElementType.TITLE, getMessage());
+		}
 	}
 
 	private final class SteppedSlider extends AbstractSliderButton {

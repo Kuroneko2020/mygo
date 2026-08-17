@@ -125,6 +125,61 @@ class ClientAppearanceDraftTest {
 	}
 
 	@Test
+	void colorSettersChangeOnlyTheirTargetAndComposeWithoutReplacingTheOpeningSnapshot() {
+		ClientAppearanceConfig original = nonDefaultAppearance();
+		ClientAppearanceDraft draft = ClientAppearanceDraft.from(original);
+
+		assertEquals(
+				withColors(original, 0x11223344, original.csCrosshair().outlineColorArgb(),
+						original.frameColor(), original.acceptedMarkerColor(), original.rejectedMarkerColor()),
+				draft.withCsColor(0x11223344).toConfig()
+		);
+		assertEquals(
+				withColors(original, original.csCrosshair().colorArgb(), 0x55667788,
+						original.frameColor(), original.acceptedMarkerColor(), original.rejectedMarkerColor()),
+				draft.withCsOutlineColor(0x55667788).toConfig()
+		);
+		assertEquals(
+				withColors(original, original.csCrosshair().colorArgb(), original.csCrosshair().outlineColorArgb(),
+						0x99AABBCC, original.acceptedMarkerColor(), original.rejectedMarkerColor()),
+				draft.withFrameColor(0x99AABBCC).toConfig()
+		);
+		assertEquals(
+				withColors(original, original.csCrosshair().colorArgb(), original.csCrosshair().outlineColorArgb(),
+						original.frameColor(), 0xDDEEFF00, original.rejectedMarkerColor()),
+				draft.withAcceptedMarkerColor(0xDDEEFF00).toConfig()
+		);
+		assertEquals(
+				withColors(original, original.csCrosshair().colorArgb(), original.csCrosshair().outlineColorArgb(),
+						original.frameColor(), original.acceptedMarkerColor(), 0x13579BDF),
+				draft.withRejectedMarkerColor(0x13579BDF).toConfig()
+		);
+
+		ClientAppearanceDraft edited = draft
+				.withCsColor(0x11223344)
+				.withCsOutlineColor(0x55667788)
+				.withFrameColor(0x99AABBCC)
+				.withAcceptedMarkerColor(0xDDEEFF00)
+				.withRejectedMarkerColor(0x13579BDF);
+		assertEquals(
+				withColors(original, 0x11223344, 0x55667788, 0x99AABBCC, 0xDDEEFF00, 0x13579BDF),
+				edited.toConfig()
+		);
+
+		ClientAppearanceConfig reset = edited.reset().toConfig();
+		assertEquals(ClientAppearanceConfig.defaults().csCrosshair().colorArgb(), reset.csCrosshair().colorArgb());
+		assertEquals(
+				ClientAppearanceConfig.defaults().csCrosshair().outlineColorArgb(),
+				reset.csCrosshair().outlineColorArgb()
+		);
+		assertEquals(ClientAppearanceConfig.defaults().frameColor(), reset.frameColor());
+		assertEquals(ClientAppearanceConfig.defaults().acceptedMarkerColor(), reset.acceptedMarkerColor());
+		assertEquals(ClientAppearanceConfig.defaults().rejectedMarkerColor(), reset.rejectedMarkerColor());
+		assertEquals(original, edited.cancelledConfig());
+		assertEquals(original, edited.reset().cancelledConfig());
+	}
+
+	@Test
 	void resetUsesVersionThreeDefaultsWhileCancelAlwaysRestoresTheOpeningSnapshot() {
 		ClientAppearanceConfig original = nonDefaultAppearance();
 		ClientAppearanceDraft edited = ClientAppearanceDraft.from(original)
@@ -169,6 +224,39 @@ class ClientAppearanceDraftTest {
 				0x05060708,
 				false,
 				0.75
+		);
+	}
+
+	private static ClientAppearanceConfig withColors(
+			ClientAppearanceConfig source,
+			int csColor,
+			int csOutlineColor,
+			int frameColor,
+			int acceptedMarkerColor,
+			int rejectedMarkerColor
+	) {
+		CsCrosshairConfig crosshair = source.csCrosshair();
+		return new ClientAppearanceConfig(
+				source.formatVersion(),
+				source.appearanceEnabled(),
+				source.csCrosshairEnabled(),
+				new CsCrosshairConfig(
+						crosshair.style(), crosshair.length(), crosshair.thickness(), crosshair.gap(),
+						crosshair.tStyle(), crosshair.centerDot(), crosshair.centerDotSize(), csColor,
+						crosshair.outline(), csOutlineColor, crosshair.outlineThickness()
+				),
+				source.vanillaCrosshairDynamicSpreadEnabled(),
+				source.centerDotEnabled(),
+				source.blockTargetFrameEnabled(),
+				source.showFullSizeFrame(),
+				frameColor,
+				source.frameWidthMultiplier(),
+				source.actionMarkerEnabled(),
+				source.actionMarkerDurationSeconds(),
+				acceptedMarkerColor,
+				rejectedMarkerColor,
+				source.counterStopSoundEnabled(),
+				source.counterStopSoundVolume()
 		);
 	}
 }

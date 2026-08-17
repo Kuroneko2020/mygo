@@ -44,9 +44,12 @@ final class ClientAppearanceDraft {
 				current.centerDotEnabled(),
 				current.blockTargetFrameEnabled(),
 				current.showFullSizeFrame(),
+				current.frameColor(),
 				current.frameWidthMultiplier(),
 				current.actionMarkerEnabled(),
 				current.actionMarkerDurationSeconds(),
+				current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(),
 				current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
@@ -120,13 +123,66 @@ final class ClientAppearanceDraft {
 		));
 	}
 
+	ClientAppearanceDraft withCsColor(int value) {
+		CsCrosshairConfig cs = current.csCrosshair();
+		return withCrosshair(new CsCrosshairConfig(
+				cs.style(), cs.length(), cs.thickness(), cs.gap(), cs.tStyle(),
+				cs.centerDot(), cs.centerDotSize(), value,
+				cs.outline(), cs.outlineColorArgb(), cs.outlineThickness()
+		));
+	}
+
+	ClientAppearanceDraft withCsOutlineColor(int value) {
+		CsCrosshairConfig cs = current.csCrosshair();
+		return withCrosshair(new CsCrosshairConfig(
+				cs.style(), cs.length(), cs.thickness(), cs.gap(), cs.tStyle(),
+				cs.centerDot(), cs.centerDotSize(), cs.colorArgb(),
+				cs.outline(), value, cs.outlineThickness()
+		));
+	}
+
+	ClientAppearanceDraft withFrameColor(int value) {
+		return withAppearance(
+				current.appearanceEnabled(), current.csCrosshairEnabled(), current.csCrosshair(),
+				current.vanillaCrosshairDynamicSpreadEnabled(), current.centerDotEnabled(),
+				current.blockTargetFrameEnabled(), current.showFullSizeFrame(), value,
+				current.frameWidthMultiplier(), current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
+				current.counterStopSoundVolume()
+		);
+	}
+
+	ClientAppearanceDraft withAcceptedMarkerColor(int value) {
+		return withAppearance(
+				current.appearanceEnabled(), current.csCrosshairEnabled(), current.csCrosshair(),
+				current.vanillaCrosshairDynamicSpreadEnabled(), current.centerDotEnabled(),
+				current.blockTargetFrameEnabled(), current.showFullSizeFrame(), current.frameColor(),
+				current.frameWidthMultiplier(), current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), value, current.rejectedMarkerColor(),
+				current.counterStopSoundEnabled(), current.counterStopSoundVolume()
+		);
+	}
+
+	ClientAppearanceDraft withRejectedMarkerColor(int value) {
+		return withAppearance(
+				current.appearanceEnabled(), current.csCrosshairEnabled(), current.csCrosshair(),
+				current.vanillaCrosshairDynamicSpreadEnabled(), current.centerDotEnabled(),
+				current.blockTargetFrameEnabled(), current.showFullSizeFrame(), current.frameColor(),
+				current.frameWidthMultiplier(), current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(), value,
+				current.counterStopSoundEnabled(), current.counterStopSoundVolume()
+		);
+	}
+
 	ClientAppearanceDraft withVanillaDynamicSpread(boolean value) {
 		return withAppearance(
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), value, current.centerDotEnabled(),
 				current.blockTargetFrameEnabled(), current.showFullSizeFrame(),
-				current.frameWidthMultiplier(), current.actionMarkerEnabled(),
-				current.actionMarkerDurationSeconds(), current.counterStopSoundEnabled(),
+				current.frameColor(), current.frameWidthMultiplier(), current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
 	}
@@ -136,8 +192,9 @@ final class ClientAppearanceDraft {
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), current.vanillaCrosshairDynamicSpreadEnabled(),
 				value, current.blockTargetFrameEnabled(), current.showFullSizeFrame(),
-				current.frameWidthMultiplier(), current.actionMarkerEnabled(),
-				current.actionMarkerDurationSeconds(), current.counterStopSoundEnabled(),
+				current.frameColor(), current.frameWidthMultiplier(), current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
 	}
@@ -147,8 +204,9 @@ final class ClientAppearanceDraft {
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), current.vanillaCrosshairDynamicSpreadEnabled(),
 				current.centerDotEnabled(), value, current.showFullSizeFrame(),
-				current.frameWidthMultiplier(), current.actionMarkerEnabled(),
-				current.actionMarkerDurationSeconds(), current.counterStopSoundEnabled(),
+				current.frameColor(), current.frameWidthMultiplier(), current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
 	}
@@ -158,8 +216,9 @@ final class ClientAppearanceDraft {
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), current.vanillaCrosshairDynamicSpreadEnabled(),
 				current.centerDotEnabled(), current.blockTargetFrameEnabled(), value,
-				current.frameWidthMultiplier(), current.actionMarkerEnabled(),
-				current.actionMarkerDurationSeconds(), current.counterStopSoundEnabled(),
+				current.frameColor(), current.frameWidthMultiplier(), current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
 	}
@@ -169,8 +228,9 @@ final class ClientAppearanceDraft {
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), current.vanillaCrosshairDynamicSpreadEnabled(),
 				current.centerDotEnabled(), current.blockTargetFrameEnabled(),
-				current.showFullSizeFrame(), value, current.actionMarkerEnabled(),
-				current.actionMarkerDurationSeconds(), current.counterStopSoundEnabled(),
+				current.showFullSizeFrame(), current.frameColor(), value, current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
 	}
@@ -180,8 +240,9 @@ final class ClientAppearanceDraft {
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), current.vanillaCrosshairDynamicSpreadEnabled(),
 				current.centerDotEnabled(), current.blockTargetFrameEnabled(),
-				current.showFullSizeFrame(), current.frameWidthMultiplier(), value,
-				current.actionMarkerDurationSeconds(), current.counterStopSoundEnabled(),
+				current.showFullSizeFrame(), current.frameColor(), current.frameWidthMultiplier(), value,
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
 	}
@@ -191,8 +252,9 @@ final class ClientAppearanceDraft {
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), current.vanillaCrosshairDynamicSpreadEnabled(),
 				current.centerDotEnabled(), current.blockTargetFrameEnabled(),
-				current.showFullSizeFrame(), current.frameWidthMultiplier(),
-				current.actionMarkerEnabled(), value, current.counterStopSoundEnabled(),
+				current.showFullSizeFrame(), current.frameColor(), current.frameWidthMultiplier(),
+				current.actionMarkerEnabled(), value, current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
 	}
@@ -202,9 +264,10 @@ final class ClientAppearanceDraft {
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), current.vanillaCrosshairDynamicSpreadEnabled(),
 				current.centerDotEnabled(), current.blockTargetFrameEnabled(),
-				current.showFullSizeFrame(), current.frameWidthMultiplier(),
+				current.showFullSizeFrame(), current.frameColor(), current.frameWidthMultiplier(),
 				current.actionMarkerEnabled(), current.actionMarkerDurationSeconds(),
-				value, current.counterStopSoundVolume()
+				current.acceptedMarkerColor(), current.rejectedMarkerColor(), value,
+				current.counterStopSoundVolume()
 		);
 	}
 
@@ -213,8 +276,9 @@ final class ClientAppearanceDraft {
 				current.appearanceEnabled(), current.csCrosshairEnabled(),
 				current.csCrosshair(), current.vanillaCrosshairDynamicSpreadEnabled(),
 				current.centerDotEnabled(), current.blockTargetFrameEnabled(),
-				current.showFullSizeFrame(), current.frameWidthMultiplier(),
+				current.showFullSizeFrame(), current.frameColor(), current.frameWidthMultiplier(),
 				current.actionMarkerEnabled(), current.actionMarkerDurationSeconds(),
+				current.acceptedMarkerColor(), current.rejectedMarkerColor(),
 				current.counterStopSoundEnabled(), value
 		);
 	}
@@ -232,8 +296,9 @@ final class ClientAppearanceDraft {
 				appearanceEnabled, csCrosshairEnabled, crosshair,
 				current.vanillaCrosshairDynamicSpreadEnabled(), current.centerDotEnabled(),
 				current.blockTargetFrameEnabled(), current.showFullSizeFrame(),
-				current.frameWidthMultiplier(), current.actionMarkerEnabled(),
-				current.actionMarkerDurationSeconds(), current.counterStopSoundEnabled(),
+				current.frameColor(), current.frameWidthMultiplier(), current.actionMarkerEnabled(),
+				current.actionMarkerDurationSeconds(), current.acceptedMarkerColor(),
+				current.rejectedMarkerColor(), current.counterStopSoundEnabled(),
 				current.counterStopSoundVolume()
 		);
 	}
@@ -246,9 +311,12 @@ final class ClientAppearanceDraft {
 			boolean vanillaCenterDot,
 			boolean blockTargetFrame,
 			boolean showFullSizeFrame,
+			int frameColor,
 			float frameWidth,
 			boolean actionMarker,
 			double actionMarkerDuration,
+			int acceptedMarkerColor,
+			int rejectedMarkerColor,
 			boolean counterStopSound,
 			double counterStopSoundVolume
 	) {
@@ -261,12 +329,12 @@ final class ClientAppearanceDraft {
 				vanillaCenterDot,
 				blockTargetFrame,
 				showFullSizeFrame,
-				current.frameColor(),
+				frameColor,
 				frameWidth,
 				actionMarker,
 				actionMarkerDuration,
-				current.acceptedMarkerColor(),
-				current.rejectedMarkerColor(),
+				acceptedMarkerColor,
+				rejectedMarkerColor,
 				counterStopSound,
 				counterStopSoundVolume
 		));

@@ -10,6 +10,7 @@ import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractScrollArea;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -21,6 +22,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -29,9 +31,12 @@ import java.io.IOException;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Client-owned presentation settings with immediate in-memory preview. */
@@ -414,7 +419,21 @@ final class ClientAppearanceConfigScreen extends Screen {
 	@Override
 	protected void rebuildWidgets() {
 		colorFocusSnapshot = null;
-		GuiEventListener focused = focusedLeaf(this);
+		try {
+			rebuildWithFocusLifecycle(
+					this,
+					this::captureColorFocus,
+					() -> super.rebuildWidgets(),
+					this::replacementColorInput,
+					this::changeFocus,
+					this::restoreColorSelection
+			);
+		} finally {
+			colorFocusSnapshot = null;
+		}
+	}
+
+	private ColorFocusSnapshot captureColorFocus(GuiEventListener focused) {
 		for (ColorField field : ColorField.values()) {
 			ColorEditorWidgets widgets = colorWidgets.get(field);
 			if (widgets != null && widgets.input() == focused) {
@@ -423,59 +442,120 @@ final class ClientAppearanceConfigScreen extends Screen {
 						widgets.input().getCursorPosition(),
 						widgets.input().getHighlightPos()
 				);
-				break;
+				return colorFocusSnapshot;
 			}
 		}
+		return null;
+	}
 
-		super.rebuildWidgets();
-
-		ColorFocusSnapshot snapshot = colorFocusSnapshot;
-		colorFocusSnapshot = null;
-		if (snapshot == null) {
-			return;
-		}
+	private GuiEventListener replacementColorInput(ColorFocusSnapshot snapshot) {
 		ColorEditorWidgets widgets = colorWidgets.get(snapshot.field());
-		if (widgets == null) {
-			return;
-		}
-		EditBox input = widgets.input();
-		ComponentPath focusPath = focusPathTo(this, input);
-		if (focusPath == null) {
-			return;
-		}
-		changeFocus(focusPath);
+		return widgets == null ? null : widgets.input();
+	}
+
+	private void restoreColorSelection(
+			ColorFocusSnapshot snapshot,
+			GuiEventListener focused
+	) {
+		EditBox input = (EditBox) focused;
 		int textLength = input.getValue().length();
 		input.setCursorPosition(clampTextIndex(snapshot.cursor(), textLength));
 		input.setHighlightPos(clampTextIndex(snapshot.highlight(), textLength));
 	}
 
-	static GuiEventListener focusedLeaf(ContainerEventHandler container) {
-		GuiEventListener focused = container.getFocused();
-		while (focused instanceof ContainerEventHandler nested
-				&& nested.getFocused() != null) {
-			focused = nested.getFocused();
+	static <S> void rebuildWithFocusLifecycle(
+			ContainerEventHandler root,
+			Function<GuiEventListener, S> capture,
+			Runnable rebuild,
+			Function<S, ? extends GuiEventListener> replacement,
+			Consumer<ComponentPath> applyFocus,
+			BiConsumer<S, GuiEventListener> afterFocus
+	) {
+		FocusedElement focusedElement = focusedElement(root);
+		S snapshot = focusedElement.leaf() == null
+				? null
+				: capture.apply(focusedElement.leaf());
+		rebuild.run();
+		if (snapshot == null) {
+			return;
 		}
-		return focused;
+
+		GuiEventListener focused = replacement.apply(snapshot);
+		if (focused == null) {
+			return;
+		}
+		FocusTarget focusTarget = focusTarget(root, focused);
+		if (focusTarget == null) {
+			return;
+		}
+
+		AbstractScrollArea scrollArea = focusTarget.scrollArea();
+		if (scrollArea != null) {
+			scrollArea.setScrollAmount(focusedElement.scrollAmount());
+		}
+		applyFocus.accept(focusTarget.path());
+		if (scrollArea != null) {
+			ensureVisible(scrollArea, focused);
+		}
+		afterFocus.accept(snapshot, focused);
 	}
 
-	static ComponentPath focusPathTo(
+	private static FocusedElement focusedElement(ContainerEventHandler root) {
+		GuiEventListener focused = root.getFocused();
+		double scrollAmount = 0.0;
+		while (focused != null) {
+			if (focused instanceof AbstractScrollArea scrollArea) {
+				scrollAmount = scrollArea.scrollAmount();
+			}
+			if (!(focused instanceof ContainerEventHandler nested)
+					|| nested.getFocused() == null) {
+				break;
+			}
+			focused = nested.getFocused();
+		}
+		return new FocusedElement(focused, scrollAmount);
+	}
+
+	private static FocusTarget focusTarget(
 			ContainerEventHandler container,
 			GuiEventListener target
 	) {
 		for (GuiEventListener child : container.children()) {
-			ComponentPath childPath;
+			FocusTarget childTarget;
 			if (child == target) {
-				childPath = ComponentPath.leaf(child);
+				childTarget = new FocusTarget(ComponentPath.leaf(child), null);
 			} else if (child instanceof ContainerEventHandler nested) {
-				childPath = focusPathTo(nested, target);
+				childTarget = focusTarget(nested, target);
 			} else {
-				childPath = null;
+				childTarget = null;
 			}
-			if (childPath != null) {
-				return ComponentPath.path(container, childPath);
+			if (childTarget != null) {
+				AbstractScrollArea scrollArea = childTarget.scrollArea();
+				if (scrollArea == null && container instanceof AbstractScrollArea area) {
+					scrollArea = area;
+				}
+				return new FocusTarget(
+						ComponentPath.path(container, childTarget.path()),
+						scrollArea
+				);
 			}
 		}
 		return null;
+	}
+
+	private static void ensureVisible(
+			AbstractScrollArea scrollArea,
+			GuiEventListener focused
+	) {
+		ScreenRectangle viewport = scrollArea.getRectangle();
+		ScreenRectangle focusedRectangle = focused.getRectangle();
+		int topDelta = focusedRectangle.top() - viewport.top();
+		int bottomDelta = focusedRectangle.bottom() - viewport.bottom();
+		if (topDelta < 0) {
+			scrollArea.setScrollAmount(scrollArea.scrollAmount() + topDelta);
+		} else if (bottomDelta > 0) {
+			scrollArea.setScrollAmount(scrollArea.scrollAmount() + bottomDelta);
+		}
 	}
 
 	private static int clampTextIndex(int index, int textLength) {
@@ -654,6 +734,12 @@ final class ClientAppearanceConfigScreen extends Screen {
 	}
 
 	private record ColorFocusSnapshot(ColorField field, int cursor, int highlight) {
+	}
+
+	private record FocusedElement(GuiEventListener leaf, double scrollAmount) {
+	}
+
+	private record FocusTarget(ComponentPath path, AbstractScrollArea scrollArea) {
 	}
 
 	private static final class ColorEditBox extends EditBox {

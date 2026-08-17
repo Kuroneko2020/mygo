@@ -1,7 +1,7 @@
 # Bow Mixin Package Isolation Fix Design
 
 > 日期：2026-08-17
-> 状态：待用户书面规格复核
+> 状态：用户已确认，进入 TDD 实施
 > 目标版本：Minecraft Java Edition 26.2 / Fabric Loader 0.19.3 / Java 25
 
 ## 1. 已确认根因

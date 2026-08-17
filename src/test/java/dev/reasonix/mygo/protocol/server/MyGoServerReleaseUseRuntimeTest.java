@@ -7,14 +7,13 @@ import dev.reasonix.mygo.protocol.ActionCapability;
 import dev.reasonix.mygo.protocol.ConnectionSession;
 import dev.reasonix.mygo.protocol.MyGoProtocol;
 import dev.reasonix.mygo.protocol.ProtocolCapabilities;
+import dev.reasonix.mygo.protocol.ReleaseUseKind;
 import dev.reasonix.mygo.protocol.ReleaseUseOutcome;
 import dev.reasonix.mygo.protocol.RuntimeMode;
 import dev.reasonix.mygo.protocol.SupportKind;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseAttemptC2S;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseResultS2C;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
-import net.minecraft.world.item.BowItem;
-import net.minecraft.world.item.Item;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,6 +46,137 @@ class MyGoServerReleaseUseRuntimeTest {
 	}
 
 	@Test
+	void freshTridentThrowExecutesOnceAndExactReplayOnlyReturnsTheCache() {
+		Harness harness = new Harness(true);
+		FakeActor actor = new FakeActor(
+				harness.currentSample, 1, ReleaseUseKind.TRIDENT_THROW
+		);
+		ReleaseUseAttemptC2S request = harness.request(0L, 0L);
+
+		ReleaseUseResultS2C fresh = MyGoServerReleaseUseRuntime.execute(
+				harness.connection, harness.accuracy, harness.actions, request, actor
+		);
+		ReleaseUseResultS2C replay = MyGoServerReleaseUseRuntime.execute(
+				harness.connection, harness.accuracy, harness.actions, request, actor
+		);
+
+		assertEquals(ReleaseUseOutcome.FIRED, fresh.outcome());
+		assertEquals(1, fresh.projectileCount());
+		assertEquals(fresh.asReplay(), replay);
+		assertEquals(1, actor.releaseCount);
+	}
+
+	@Test
+	void tridentLowChargeAndNextDamageBreakSettleNotFiredWithResolvedAim() {
+		for (String reason : new String[] {"low-charge", "next-damage-break"}) {
+			Harness harness = new Harness(true);
+			FakeActor actor = new FakeActor(
+					harness.currentSample, 0, ReleaseUseKind.TRIDENT_THROW
+			);
+
+			ReleaseUseResultS2C result = MyGoServerReleaseUseRuntime.execute(
+					harness.connection, harness.accuracy, harness.actions,
+					harness.request(0L, 0L), actor
+			);
+
+			assertEquals(ReleaseUseOutcome.NOT_FIRED, result.outcome(), reason);
+			assertEquals(0, result.projectileCount(), reason);
+			assertEquals(1, actor.releaseCount, reason);
+			assertTrue(result.outcome().hasResolvedAim(), reason);
+		}
+	}
+
+	@Test
+	void bypassAndMissingTridentCapabilityAreCachedWithoutVanillaRelease() {
+		Harness bypassHarness = new Harness(true);
+		FakeActor bypass = new FakeActor(
+				bypassHarness.currentSample, 1, ReleaseUseKind.BYPASS
+		);
+		ReleaseUseAttemptC2S bypassRequest = bypassHarness.request(0L, 0L);
+		ReleaseUseResultS2C bypassResult = MyGoServerReleaseUseRuntime.execute(
+				bypassHarness.connection, bypassHarness.accuracy, bypassHarness.actions,
+				bypassRequest, bypass
+		);
+		assertEquals(ReleaseUseOutcome.REJECTED_STATE, bypassResult.outcome());
+		assertEquals(
+				bypassResult.asReplay(),
+				MyGoServerReleaseUseRuntime.execute(
+						bypassHarness.connection, bypassHarness.accuracy, bypassHarness.actions,
+						bypassRequest, bypass
+				)
+		);
+		assertEquals(0, bypass.releaseCount);
+
+		Harness missingCapabilityHarness = new Harness();
+		FakeActor trident = new FakeActor(
+				missingCapabilityHarness.currentSample, 1, ReleaseUseKind.TRIDENT_THROW
+		);
+		ReleaseUseAttemptC2S tridentRequest = missingCapabilityHarness.request(0L, 0L);
+		ReleaseUseResultS2C rejected = MyGoServerReleaseUseRuntime.execute(
+				missingCapabilityHarness.connection, missingCapabilityHarness.accuracy,
+				missingCapabilityHarness.actions, tridentRequest, trident
+		);
+		assertEquals(ReleaseUseOutcome.REJECTED_ACTION, rejected.outcome());
+		assertEquals(
+				rejected.asReplay(),
+				MyGoServerReleaseUseRuntime.execute(
+						missingCapabilityHarness.connection, missingCapabilityHarness.accuracy,
+						missingCapabilityHarness.actions, tridentRequest, trident
+				)
+		);
+		assertEquals(0, trident.releaseCount);
+	}
+
+	@Test
+	void tridentWithRandomizationDisabledStillExecutesTheAuthoritativeTransaction() {
+		GameplayConfig defaults = GameplayConfig.defaults();
+		Harness harness = new Harness(
+				true,
+				new GameplayConfig(
+						defaults.formatVersion(), true, true, false,
+						defaults.accuracy(), defaults.blockTarget()
+				)
+		);
+		FakeActor actor = new FakeActor(
+				harness.currentSample, 1, ReleaseUseKind.TRIDENT_THROW
+		);
+
+		ReleaseUseResultS2C result = MyGoServerReleaseUseRuntime.execute(
+				harness.connection, harness.accuracy, harness.actions,
+				harness.request(0L, 0L), actor
+		);
+
+		assertEquals(ReleaseUseOutcome.FIRED, result.outcome());
+		assertEquals(1, actor.releaseCount);
+		assertEquals(0.0, result.offsetX());
+		assertEquals(0.0, result.offsetY());
+	}
+
+	@Test
+	void tridentExceptionClosesContextStopsUseAndCachesOneInternalError() {
+		Harness harness = new Harness(true);
+		FakeActor actor = new FakeActor(
+				harness.currentSample, 1, ReleaseUseKind.TRIDENT_THROW
+		);
+		actor.releaseFailure = new IllegalStateException("trident release failed");
+		ReleaseUseAttemptC2S request = harness.request(0L, 0L);
+
+		ReleaseUseResultS2C failure = MyGoServerReleaseUseRuntime.execute(
+				harness.connection, harness.accuracy, harness.actions, request, actor
+		);
+		ReleaseUseResultS2C replay = MyGoServerReleaseUseRuntime.execute(
+				harness.connection, harness.accuracy, harness.actions, request, actor
+		);
+
+		assertEquals(ReleaseUseOutcome.INTERNAL_ERROR, failure.outcome());
+		assertEquals(failure.asReplay(), replay);
+		assertEquals(1, actor.releaseCount);
+		assertEquals(1, actor.stopCount);
+		Direction3 original = new Direction3(0.0, 0.0, 1.0);
+		assertSame(original, AimActionContext.rotateProjectileDirection(actor.owner, original));
+	}
+
+	@Test
 	void gapAuthorityAndUnsupportedStateRejectWithoutVanillaRelease() {
 		Harness gapHarness = new Harness();
 		FakeActor gapActor = new FakeActor(gapHarness.currentSample, 1);
@@ -74,7 +204,7 @@ class MyGoServerReleaseUseRuntimeTest {
 
 		Harness stateHarness = new Harness();
 		FakeActor stateActor = new FakeActor(stateHarness.currentSample, 1);
-		stateActor.itemClass = Item.class;
+		stateActor.releaseKind = ReleaseUseKind.BYPASS;
 		ReleaseUseAttemptC2S stateRequest = stateHarness.request(0L, 0L);
 		ReleaseUseResultS2C rejectedState = MyGoServerReleaseUseRuntime.execute(
 				stateHarness.connection, stateHarness.accuracy, stateHarness.actions,
@@ -153,7 +283,7 @@ class MyGoServerReleaseUseRuntimeTest {
 	void executionFailuresReportTheirExactStageWithoutChangingTheCachedTerminalResult() {
 		FailureCase[] cases = {
 				new FailureCase(
-						"item",
+						"kind",
 						MyGoServerReleaseUseRuntime.ReleaseExecutionStage.STATE_CHECK
 				),
 				new FailureCase(
@@ -237,7 +367,7 @@ class MyGoServerReleaseUseRuntimeTest {
 	@Test
 	void everyPreResolveExceptionStopsUseCachesInternalErrorAndReplaysIt() {
 		for (String stage : new String[] {
-				"item", "state", "movement", "yaw", "pitch", "resolve"
+				"kind", "movement", "yaw", "pitch", "resolve"
 		}) {
 			Harness harness = new Harness();
 			FakeActor actor = new FakeActor(harness.currentSample, 1);
@@ -268,7 +398,7 @@ class MyGoServerReleaseUseRuntimeTest {
 	}
 
 	@Test
-	void negotiationExactBowPolicyAndRawReleaseGuardAreFailClosedOnlyForRelease() {
+	void negotiationExactReleaseKindPolicyAndRawReleaseGuardAreFailClosedOnlyForRelease() {
 		ConnectionSession complete = fullConnection();
 		assertTrue(MyGoServerReleaseUseRuntime.authoritativeRouteNegotiated(complete));
 		assertFalse(MyGoServerReleaseUseRuntime.authoritativeRouteNegotiated(
@@ -280,42 +410,66 @@ class MyGoServerReleaseUseRuntimeTest {
 				)
 		));
 
-		assertTrue(MyGoServerReleaseUseRuntime.supportedBowShape(BowItem.class, true));
-		assertFalse(MyGoServerReleaseUseRuntime.supportedBowShape(CustomBow.class, true));
-		assertFalse(MyGoServerReleaseUseRuntime.supportedBowShape(Item.class, true));
-		assertFalse(MyGoServerReleaseUseRuntime.supportedBowShape(BowItem.class, false));
-
 		assertTrue(MyGoServerReleaseUseRuntime.shouldSuppressRawReleaseShape(
-				true,
-				ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
-				BowItem.class,
-				true
+				true, false, ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
+				ReleaseUseKind.BOW
+		));
+		assertTrue(MyGoServerReleaseUseRuntime.shouldSuppressRawReleaseShape(
+				true, true, ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
+				ReleaseUseKind.TRIDENT_THROW
 		));
 		assertFalse(MyGoServerReleaseUseRuntime.shouldSuppressRawReleaseShape(
-				true,
-				ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
-				BowItem.class,
-				true
+				true, false, ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
+				ReleaseUseKind.TRIDENT_THROW
 		));
 		assertFalse(MyGoServerReleaseUseRuntime.shouldSuppressRawReleaseShape(
-				false,
-				ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
-				BowItem.class,
-				true
+				true, true, ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
+				ReleaseUseKind.BYPASS
+		));
+		assertFalse(MyGoServerReleaseUseRuntime.shouldSuppressRawReleaseShape(
+				true, true, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
+				ReleaseUseKind.TRIDENT_THROW
+		));
+		assertFalse(MyGoServerReleaseUseRuntime.shouldSuppressRawReleaseShape(
+				false, true, ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
+				ReleaseUseKind.TRIDENT_THROW
+		));
+
+		assertTrue(MyGoServerReleaseUseRuntime.supportsReleaseKind(
+				complete, ReleaseUseKind.BOW
+		));
+		assertFalse(MyGoServerReleaseUseRuntime.supportsReleaseKind(
+				complete, ReleaseUseKind.TRIDENT_THROW
+		));
+		assertFalse(MyGoServerReleaseUseRuntime.supportsReleaseKind(
+				complete, ReleaseUseKind.BYPASS
 		));
 	}
 
 	private static ConnectionSession fullConnection() {
+		return fullConnection(false, GameplayConfig.defaults());
+	}
+
+	private static ConnectionSession fullConnection(
+			boolean tridentReleaseCapability,
+			GameplayConfig config
+	) {
 		return new ConnectionSession(
 				ConnectionSession.State.ACCEPTED,
 				RuntimeMode.FULL,
 				MyGoProtocol.PROTOCOL_MAJOR,
 				MyGoProtocol.PROTOCOL_MINOR,
-				ProtocolCapabilities.of(
-						ActionCapability.RELEASE_USE,
-						ActionCapability.ACTION_AUTHORITY_SYNC
-				),
-				1234L, 7L, 3L, GameplayConfig.defaults()
+				tridentReleaseCapability
+						? ProtocolCapabilities.of(
+								ActionCapability.RELEASE_USE,
+								ActionCapability.ACTION_AUTHORITY_SYNC,
+								ActionCapability.TRIDENT_RELEASE
+						)
+						: ProtocolCapabilities.of(
+								ActionCapability.RELEASE_USE,
+								ActionCapability.ACTION_AUTHORITY_SYNC
+						),
+				1234L, 7L, 3L, config
 		);
 	}
 
@@ -335,14 +489,24 @@ class MyGoServerReleaseUseRuntimeTest {
 	}
 
 	private static final class Harness {
-		private final ConnectionSession connection = fullConnection();
-		private final ServerAccuracySession accuracy = new ServerAccuracySession(connection);
+		private final ConnectionSession connection;
+		private final ServerAccuracySession accuracy;
 		private final ServerReleaseUseSession actions = new ServerReleaseUseSession();
 		private final AuthoritativeMovementSample currentSample = sample(
 				1L, REFERENCE_SPEED, REFERENCE_SPEED, 1.0
 		);
 
 		private Harness() {
+			this(false);
+		}
+
+		private Harness(boolean tridentReleaseCapability) {
+			this(tridentReleaseCapability, GameplayConfig.defaults());
+		}
+
+		private Harness(boolean tridentReleaseCapability, GameplayConfig config) {
+			connection = fullConnection(tridentReleaseCapability, config);
+			accuracy = new ServerAccuracySession(connection);
 			assertTrue(accuracy.observe(sample(0L, 0.0, 0.0, 1.0)).isEmpty());
 			accuracy.observe(currentSample).orElseThrow();
 		}
@@ -361,8 +525,7 @@ class MyGoServerReleaseUseRuntimeTest {
 		private final Object owner = new Object();
 		private final AuthoritativeMovementSample sample;
 		private final int projectileCount;
-		private Class<?> itemClass = BowItem.class;
-		private boolean usingItem = true;
+		private ReleaseUseKind releaseKind = ReleaseUseKind.BOW;
 		private RuntimeException releaseFailure;
 		private String preResolveFailureStage;
 		private RuntimeException preResolveFailure;
@@ -374,6 +537,15 @@ class MyGoServerReleaseUseRuntimeTest {
 			this.projectileCount = projectileCount;
 		}
 
+		private FakeActor(
+				AuthoritativeMovementSample sample,
+				int projectileCount,
+				ReleaseUseKind releaseKind
+		) {
+			this(sample, projectileCount);
+			this.releaseKind = releaseKind;
+		}
+
 		@Override
 		public Object ownerIdentity() {
 			failPreResolve("owner");
@@ -381,15 +553,9 @@ class MyGoServerReleaseUseRuntimeTest {
 		}
 
 		@Override
-		public Class<?> itemClass() {
-			failPreResolve("item");
-			return itemClass;
-		}
-
-		@Override
-		public boolean usingItem() {
-			failPreResolve("state");
-			return usingItem;
+		public ReleaseUseKind releaseKind() {
+			failPreResolve("kind");
+			return releaseKind;
 		}
 
 		@Override
@@ -419,7 +585,7 @@ class MyGoServerReleaseUseRuntimeTest {
 			if (releaseFailure != null) {
 				throw releaseFailure;
 			}
-			usingItem = false;
+			releaseKind = ReleaseUseKind.BYPASS;
 			for (int index = 0; index < projectileCount; index++) {
 				AimActionContext.rotateProjectileDirection(
 						owner,
@@ -431,7 +597,7 @@ class MyGoServerReleaseUseRuntimeTest {
 		@Override
 		public void stopUsingItem() {
 			stopCount++;
-			usingItem = false;
+			releaseKind = ReleaseUseKind.BYPASS;
 		}
 
 		private void failPreResolve(String stage) {
@@ -464,12 +630,6 @@ class MyGoServerReleaseUseRuntimeTest {
 			reportCount++;
 			this.stage = stage;
 			this.failure = failure;
-		}
-	}
-
-	private static final class CustomBow extends BowItem {
-		private CustomBow() {
-			super(new Item.Properties());
 		}
 	}
 }

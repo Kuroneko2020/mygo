@@ -5,7 +5,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** One physical vanilla-bow release before local vanilla release execution. */
+/** One physical vanilla release before local vanilla release execution. */
 public record ReleaseUseAttemptC2S(
 		long sessionSeed,
 		long actionId,

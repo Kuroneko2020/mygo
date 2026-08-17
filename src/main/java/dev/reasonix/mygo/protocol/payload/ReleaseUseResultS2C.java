@@ -8,7 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import java.util.Objects;
 
-/** Replay-safe settlement for one authoritative vanilla-bow release. */
+/** Replay-safe settlement for one authoritative vanilla release. */
 public record ReleaseUseResultS2C(
 		long actionId,
 		long moveSeq,

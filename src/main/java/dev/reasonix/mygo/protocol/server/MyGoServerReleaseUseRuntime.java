@@ -12,6 +12,8 @@ import dev.reasonix.mygo.protocol.ActionKind;
 import dev.reasonix.mygo.protocol.AimToken;
 import dev.reasonix.mygo.protocol.ConnectionSession;
 import dev.reasonix.mygo.protocol.MyGoProtocol;
+import dev.reasonix.mygo.protocol.ReleaseUseItemClassifier;
+import dev.reasonix.mygo.protocol.ReleaseUseKind;
 import dev.reasonix.mygo.protocol.ReleaseUseOutcome;
 import dev.reasonix.mygo.protocol.RuntimeMode;
 import dev.reasonix.mygo.protocol.payload.ReleaseUseAttemptC2S;
@@ -22,11 +24,10 @@ import net.fabricmc.fabric.api.networking.v1.context.PacketContextProvider;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.minecraft.world.item.BowItem;
 
 import java.util.Objects;
 
-/** Executes one replay-safe, server-authoritative vanilla-bow release. */
+/** Executes one replay-safe, server-authoritative vanilla release. */
 public final class MyGoServerReleaseUseRuntime {
 	private static final long ERROR_LOG_INTERVAL_NANOS = 10_000_000_000L;
 	private static final PacketContext.Key<ServerReleaseUseSession> SESSION_KEY =
@@ -60,28 +61,30 @@ public final class MyGoServerReleaseUseRuntime {
 		ConnectionSession connection = packetContext(listener).get(
 				MyGoProtocol.SESSION_KEY
 		);
-		ServerPlayer player = listener.getPlayer();
+		ReleaseUseKind kind = ReleaseUseItemClassifier.classify(listener.getPlayer());
 		return shouldSuppressRawReleaseShape(
 				authoritativeRouteNegotiated(connection),
+				connection != null && connection.supports(ActionCapability.TRIDENT_RELEASE),
 				packet.getAction(),
-				player.getUseItem().getItem().getClass(),
-				player.isUsingItem()
+				kind
 		);
 	}
 
 	static boolean shouldSuppressRawReleaseShape(
 			boolean negotiated,
+			boolean tridentReleaseCapability,
 			ServerboundPlayerActionPacket.Action action,
-			Class<?> itemClass,
-			boolean usingItem
+			ReleaseUseKind kind
 	) {
-		return negotiated
-				&& action == ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM
-				&& supportedBowShape(itemClass, usingItem);
-	}
-
-	static boolean supportedBowShape(Class<?> itemClass, boolean usingItem) {
-		return usingItem && itemClass == BowItem.class;
+		if (!negotiated
+				|| action != ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM) {
+			return false;
+		}
+		return switch (Objects.requireNonNull(kind, "kind")) {
+			case BOW -> true;
+			case TRIDENT_THROW -> tridentReleaseCapability;
+			case BYPASS -> false;
+		};
 	}
 
 	static boolean authoritativeRouteNegotiated(ConnectionSession connection) {
@@ -107,6 +110,15 @@ public final class MyGoServerReleaseUseRuntime {
 				actor,
 				IGNORE_FAILURE
 		);
+	}
+
+	static boolean supportsReleaseKind(ConnectionSession connection, ReleaseUseKind kind) {
+		if (!authoritativeRouteNegotiated(connection)) return false;
+		return switch (Objects.requireNonNull(kind, "kind")) {
+			case BOW -> true;
+			case TRIDENT_THROW -> connection.supports(ActionCapability.TRIDENT_RELEASE);
+			case BYPASS -> false;
+		};
 	}
 
 	static ReleaseUseResultS2C execute(
@@ -154,9 +166,15 @@ public final class MyGoServerReleaseUseRuntime {
 		ReleaseUseResultS2C result;
 		ReleaseExecutionStage executionStage = ReleaseExecutionStage.STATE_CHECK;
 		try {
-			if (!supportedBowShape(actor.itemClass(), actor.usingItem())) {
+			ReleaseUseKind kind = actor.releaseKind();
+			if (kind == ReleaseUseKind.BYPASS) {
 				result = ReleaseUseResultS2C.technical(
 						request, ReleaseUseOutcome.REJECTED_STATE,
+						accuracy.nextExpectedActionId()
+				);
+			} else if (!supportsReleaseKind(connection, kind)) {
+				result = ReleaseUseResultS2C.technical(
+						request, ReleaseUseOutcome.REJECTED_ACTION,
 						accuracy.nextExpectedActionId()
 				);
 			} else {
@@ -322,9 +340,7 @@ public final class MyGoServerReleaseUseRuntime {
 	interface ReleaseActor {
 		Object ownerIdentity();
 
-		Class<?> itemClass();
-
-		boolean usingItem();
+		ReleaseUseKind releaseKind();
 
 		float yaw();
 
@@ -348,13 +364,8 @@ public final class MyGoServerReleaseUseRuntime {
 		}
 
 		@Override
-		public Class<?> itemClass() {
-			return player.getUseItem().getItem().getClass();
-		}
-
-		@Override
-		public boolean usingItem() {
-			return player.isUsingItem();
+		public ReleaseUseKind releaseKind() {
+			return ReleaseUseItemClassifier.classify(player);
 		}
 
 		@Override

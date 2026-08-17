@@ -1,7 +1,7 @@
 # MyGO 26.2 Fabric 动作入口勘察
 
 > 勘察日期：2026-08-06
-> 状态：2026-08-06只读勘察已完成；第15节记录Stage8实现冻结，第16节追加Stage9B exact原版弓源码候选冻结。2026-08-11合并批次没有启动游戏，源码候选不等于安装或玩家/专服验收。
+> 状态：2026-08-06只读勘察已完成；第15节记录Stage8实现冻结，第16节记录Stage9B exact原版弓源码、两轮实机失败与2026-08-17阶段化诊断候选。最新日志为九次连续`INTERNAL_ERROR`、`projectiles=0`；当前安装包只增加七阶段与完整堆栈，下一步仅做F3开启的静止满蓄力一箭。源码、自动测试、安装与玩家/专服验收继续分层记录。
 > 目标版本：Minecraft `26.2`、Fabric Loader `0.19.3`、Fabric API `0.156.0+26.2`、Loom `1.17.17`。
 
 ## 1. 结论摘要
@@ -714,4 +714,7 @@ ensureHasSentCarriedItem()
 - 首轮测试实例安装已完成：构建与安装SHA-256均为`BD41EA167B89F55F39139DC70EADF91484773D0651AE906350F1A2B683F64A84`，活动MyGO JAR为1个，上一Stage8E版已归档；Codex没有启动游戏。该条只记录安装当时“尚未实机”，后续玩家失败结论以下列新增证据为准。
 - 首轮玩家结果：CS准心/菜单、急停提示音、左右键与挖掘简测正常；exact原版弓静止/移动均无法出箭，因此Stage9B验收失败，不能把其他通过项写成整批通过。
 - 旧`latest.log`只确认`FULL revision=1 caps=0x7ef`且没有release异常；因F3关闭，没有`MYGO_RELEASE SENT/RESULT`，不能据此定位客户端发送、服务端结算或结果回传中的具体失败层。
-- 上述客户端事务已由修复源码提交`a6c3fa8cf157bded178d699bc0f68e7876812bc8`更新；release相关11套件/61项、全量83套件/460项、`compileJava`/`compileClientJava`均通过，独立复审READY。修复JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`，安装哈希一致且活动MyGO JAR为1个；旧故障包归档到`../旧版/2026-08-12--Stage9B首轮弓无法出箭版-BD41EA16/`。F3开静止/移动各1箭加F3关静止1箭的三箭复验仍待完成；在玩家与日志对账前不得称弓已修复。
+- 上述客户端事务已由修复源码提交`a6c3fa8cf157bded178d699bc0f68e7876812bc8`更新；release相关11套件/61项、全量83套件/460项、`compileJava`/`compileClientJava`均通过，独立复审READY。修复JAR为`584,251`字节、SHA-256 `CBBB060FBF163F55AD37CF4A7DABACBC8C8ACCA9DF61861C071163117538D9B9`，安装哈希一致且活动MyGO JAR为1个；旧故障包归档到`../旧版/2026-08-12--Stage9B首轮弓无法出箭版-BD41EA16/`。该包安装时尚未执行三箭复验，后续失败证据见下列新增条目。
+- 2026-08-17三箭复验仍全部无法出箭；日志中`action=0..8`九次release均被服务端接受并连续推进，却全部为`INTERNAL_ERROR`、`projectiles=0`。这排除了客户端未发、capability、action sequence和前置状态拒绝，把故障收窄到服务端真实release同步事务内部。
+- 当前诊断候选只增加`STATE_CHECK / AIM_RESOLUTION / CONTEXT_OPEN / VANILLA_RELEASE / SCOPE_COUNT / SCOPE_CLOSE / RESULT_BUILD`阶段与完整异常堆栈；原有`INTERNAL_ERROR`缓存、replay、fail-closed、payload、capability和成功路径不变。全量83套件/462项通过，JAR为`586,648`字节、SHA-256 `6A533493FCE4803818DA56B10A8231D3A4FBD7C793A3679EB9363977C0603041`，安装哈希一致且活动MyGO JAR为1个；上一`CBBB060F`包已归档。
+- 下一步只在F3开启、静止满蓄力条件下松开一箭并完全退出，再读取`failed closed at <STAGE>`与完整堆栈。该候选不构成弓已修复的证据。

@@ -150,6 +150,91 @@ class MyGoServerReleaseUseRuntimeTest {
 	}
 
 	@Test
+	void executionFailuresReportTheirExactStageWithoutChangingTheCachedTerminalResult() {
+		FailureCase[] cases = {
+				new FailureCase(
+						"item",
+						MyGoServerReleaseUseRuntime.ReleaseExecutionStage.STATE_CHECK
+				),
+				new FailureCase(
+						"movement",
+						MyGoServerReleaseUseRuntime.ReleaseExecutionStage.AIM_RESOLUTION
+				),
+				new FailureCase(
+						"owner",
+						MyGoServerReleaseUseRuntime.ReleaseExecutionStage.CONTEXT_OPEN
+				),
+				new FailureCase(
+						"release",
+						MyGoServerReleaseUseRuntime.ReleaseExecutionStage.VANILLA_RELEASE
+				)
+		};
+		for (FailureCase failureCase : cases) {
+			Harness harness = new Harness();
+			FakeActor actor = new FakeActor(harness.currentSample, 1);
+			RuntimeException failure = new IllegalStateException(
+					failureCase.failurePoint() + " exploded"
+			);
+			if (failureCase.failurePoint().equals("release")) {
+				actor.releaseFailure = failure;
+			} else {
+				actor.preResolveFailureStage = failureCase.failurePoint();
+				actor.preResolveFailure = failure;
+			}
+			CapturingFailureReporter reporter = new CapturingFailureReporter();
+			ReleaseUseAttemptC2S request = harness.request(0L, 0L);
+
+			ReleaseUseResultS2C result = MyGoServerReleaseUseRuntime.execute(
+					harness.connection,
+					harness.accuracy,
+					harness.actions,
+					request,
+					actor,
+					reporter
+			);
+			ReleaseUseResultS2C replay = MyGoServerReleaseUseRuntime.execute(
+					harness.connection,
+					harness.accuracy,
+					harness.actions,
+					request,
+					actor
+			);
+
+			assertEquals(ReleaseUseOutcome.INTERNAL_ERROR, result.outcome());
+			assertEquals(result.asReplay(), replay);
+			assertEquals(1, harness.actions.cachedResultCount());
+			assertEquals(1, reporter.reportCount);
+			assertEquals(failureCase.expectedStage(), reporter.stage);
+			assertSame(failure, reporter.failure);
+		}
+	}
+
+	@Test
+	void diagnosticReporterFailureCannotReplaceTheCachedInternalError() {
+		Harness harness = new Harness();
+		FakeActor actor = new FakeActor(harness.currentSample, 1);
+		actor.releaseFailure = new IllegalStateException("vanilla release failed");
+		ReleaseUseAttemptC2S request = harness.request(0L, 0L);
+
+		ReleaseUseResultS2C result = assertDoesNotThrow(
+				() -> MyGoServerReleaseUseRuntime.execute(
+						harness.connection,
+						harness.accuracy,
+						harness.actions,
+						request,
+						actor,
+						(stage, failure) -> {
+							throw new IllegalStateException("diagnostic reporter failed");
+						}
+				)
+		);
+
+		assertEquals(ReleaseUseOutcome.INTERNAL_ERROR, result.outcome());
+		assertEquals(1, harness.actions.cachedResultCount());
+		assertEquals(1, actor.stopCount);
+	}
+
+	@Test
 	void everyPreResolveExceptionStopsUseCachesInternalErrorAndReplaysIt() {
 		for (String stage : new String[] {
 				"item", "state", "movement", "yaw", "pitch", "resolve"
@@ -280,6 +365,7 @@ class MyGoServerReleaseUseRuntimeTest {
 		private boolean usingItem = true;
 		private RuntimeException releaseFailure;
 		private String preResolveFailureStage;
+		private RuntimeException preResolveFailure;
 		private int releaseCount;
 		private int stopCount;
 
@@ -290,6 +376,7 @@ class MyGoServerReleaseUseRuntimeTest {
 
 		@Override
 		public Object ownerIdentity() {
+			failPreResolve("owner");
 			return owner;
 		}
 
@@ -349,8 +436,34 @@ class MyGoServerReleaseUseRuntimeTest {
 
 		private void failPreResolve(String stage) {
 			if (stage.equals(preResolveFailureStage)) {
+				if (preResolveFailure != null) {
+					throw preResolveFailure;
+				}
 				throw new IllegalStateException(stage + " failed");
 			}
+		}
+	}
+
+	private record FailureCase(
+			String failurePoint,
+			MyGoServerReleaseUseRuntime.ReleaseExecutionStage expectedStage
+	) {
+	}
+
+	private static final class CapturingFailureReporter
+			implements MyGoServerReleaseUseRuntime.FailureReporter {
+		private int reportCount;
+		private MyGoServerReleaseUseRuntime.ReleaseExecutionStage stage;
+		private RuntimeException failure;
+
+		@Override
+		public void report(
+				MyGoServerReleaseUseRuntime.ReleaseExecutionStage stage,
+				RuntimeException failure
+		) {
+			reportCount++;
+			this.stage = stage;
+			this.failure = failure;
 		}
 	}
 

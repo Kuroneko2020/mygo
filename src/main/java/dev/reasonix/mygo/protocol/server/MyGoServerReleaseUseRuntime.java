@@ -34,6 +34,8 @@ public final class MyGoServerReleaseUseRuntime {
 
 	private static volatile boolean registered;
 	private static long nextErrorLogNanos;
+	private static final FailureReporter IGNORE_FAILURE = (stage, failure) -> {
+	};
 
 	private MyGoServerReleaseUseRuntime() {
 	}
@@ -97,11 +99,30 @@ public final class MyGoServerReleaseUseRuntime {
 			ReleaseUseAttemptC2S request,
 			ReleaseActor actor
 	) {
+		return execute(
+				connection,
+				accuracy,
+				actions,
+				request,
+				actor,
+				IGNORE_FAILURE
+		);
+	}
+
+	static ReleaseUseResultS2C execute(
+			ConnectionSession connection,
+			ServerAccuracySession accuracy,
+			ServerReleaseUseSession actions,
+			ReleaseUseAttemptC2S request,
+			ReleaseActor actor,
+			FailureReporter failureReporter
+	) {
 		Objects.requireNonNull(connection, "connection");
 		Objects.requireNonNull(accuracy, "accuracy");
 		Objects.requireNonNull(actions, "actions");
 		Objects.requireNonNull(request, "request");
 		Objects.requireNonNull(actor, "actor");
+		Objects.requireNonNull(failureReporter, "failureReporter");
 		if (!authoritativeRouteNegotiated(connection)) {
 			return ReleaseUseResultS2C.technical(
 					request, ReleaseUseOutcome.REJECTED_ACTION,
@@ -131,6 +152,7 @@ public final class MyGoServerReleaseUseRuntime {
 		}
 
 		ReleaseUseResultS2C result;
+		ReleaseExecutionStage executionStage = ReleaseExecutionStage.STATE_CHECK;
 		try {
 			if (!supportedBowShape(actor.itemClass(), actor.usingItem())) {
 				result = ReleaseUseResultS2C.technical(
@@ -138,6 +160,7 @@ public final class MyGoServerReleaseUseRuntime {
 						accuracy.nextExpectedActionId()
 				);
 			} else {
+				executionStage = ReleaseExecutionStage.AIM_RESOLUTION;
 				ServerReleaseAimResolver.Resolution resolution =
 						ServerReleaseAimResolver.resolve(
 								accuracy,
@@ -154,19 +177,29 @@ public final class MyGoServerReleaseUseRuntime {
 					);
 				} else {
 					int projectileCount;
+					executionStage = ReleaseExecutionStage.CONTEXT_OPEN;
 					try (AimActionContext.Scope scope = AimActionContext.open(
 							actor.ownerIdentity(), resolution.aimOffset(),
 							resolution.authoritativeView()
 					)) {
+						executionStage = ReleaseExecutionStage.VANILLA_RELEASE;
 						actor.releaseUsingItem();
+						executionStage = ReleaseExecutionStage.SCOPE_COUNT;
 						projectileCount = scope.projectileRotationCount();
+						executionStage = ReleaseExecutionStage.SCOPE_CLOSE;
 					}
+					executionStage = ReleaseExecutionStage.RESULT_BUILD;
 					result = resolvedResult(
 							request, accuracy, resolution, projectileCount
 					);
 				}
 			}
 		} catch (RuntimeException failure) {
+			try {
+				failureReporter.report(executionStage, failure);
+			} catch (RuntimeException ignored) {
+				// Diagnostics must never replace the deterministic terminal result.
+			}
 			try {
 				actor.stopUsingItem();
 			} catch (RuntimeException ignored) {
@@ -225,12 +258,22 @@ public final class MyGoServerReleaseUseRuntime {
 		}
 		ReleaseUseResultS2C result;
 		try {
+			ServerPlayerReleaseActor actor = new ServerPlayerReleaseActor(player);
 			result = execute(
-					connection, accuracy, actions, request,
-					new ServerPlayerReleaseActor(player)
+					connection,
+					accuracy,
+					actions,
+					request,
+					actor,
+					(stage, failure) -> logFailure(
+							player,
+							request,
+							stage.name(),
+							failure
+					)
 			);
 		} catch (RuntimeException failure) {
-			logFailure(player, request, failure);
+			logFailure(player, request, "RECEIVER", failure);
 			return;
 		}
 		ServerPlayNetworking.send(player, result);
@@ -247,6 +290,7 @@ public final class MyGoServerReleaseUseRuntime {
 	private static synchronized void logFailure(
 			ServerPlayer player,
 			ReleaseUseAttemptC2S request,
+			String stage,
 			RuntimeException failure
 	) {
 		long now = System.nanoTime();
@@ -255,9 +299,24 @@ public final class MyGoServerReleaseUseRuntime {
 		}
 		nextErrorLogNanos = now + ERROR_LOG_INTERVAL_NANOS;
 		MyGo.LOGGER.warn(
-				"MyGO release use {} for {} failed closed",
-				request.actionId(), player.getGameProfile().name(), failure
+				"MyGO release use {} for {} failed closed at {}",
+				request.actionId(), player.getGameProfile().name(), stage, failure
 		);
+	}
+
+	enum ReleaseExecutionStage {
+		STATE_CHECK,
+		AIM_RESOLUTION,
+		CONTEXT_OPEN,
+		VANILLA_RELEASE,
+		SCOPE_COUNT,
+		SCOPE_CLOSE,
+		RESULT_BUILD
+	}
+
+	@FunctionalInterface
+	interface FailureReporter {
+		void report(ReleaseExecutionStage stage, RuntimeException failure);
 	}
 
 	interface ReleaseActor {

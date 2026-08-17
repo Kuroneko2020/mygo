@@ -99,7 +99,7 @@ Stage 9B / 10 / 11 已合并为一份 **Fabric 26.2 首轮候选**。该候选�
 - [x] 三箭聚焦复验完成：三箭仍全部不出；会话中的`action=0..8`全部为服务端`INTERNAL_ERROR`、`projectiles=0`
 - [x] 历史诊断候选已归档：83套件/462项，SHA-256 `6A533493...603041`；其`VANILLA_RELEASE`堆栈闭合`ProjectileDirectionHook`的Mixin定义包`IllegalClassLoadError`根因
 - [x] 构建并安装包隔离修复候选：Task 1 `f6e1f31`经独立复审；递归子包硬化提交`014f7d7`的scoped re-review确认两项发现均已修复且无新破坏；最终83套件/461项、双端编译，新增测试只改变测试证据，重建玩法JAR保持字节级不变，仍为唯一`586,096`字节JAR（SHA-256 `82C147FE...C4F9CEF`）、0嵌套JAR、归档/安装哈希一致、活动MyGO JAR为1个，无需重新安装
-- [ ] F3开启、完全静止、exact原版弓满蓄力释放一次，保存并完全退出；回复`修复一箭完成，游戏已关闭；看到箭`或`修复一箭完成，游戏已关闭；未看到箭`；Codex只读对账`SENT -> RESULT(FIRED)`、`projectileCount > 0`和失败堆栈，玩家对同一箭的观察提供可见证据
+- [x] 修复一箭与扩展弓复验完成：玩家已看到箭，并确认移动射击、低蓄力、无箭均正常；日志对账为`SENT -> RESULT(FIRED)`、`projectileCount=1`，且移动样本存在非零offset。弓拉弦减速后的真实速度继续参与精度计算，用户已确认这是预期设计，不做额外补偿
 - [ ] Stage 9B / 10 / 11 完整单人有序验收、日志对账与专服验收
 
 配置保存在 `config/mygo-gameplay.json` 与 `config/mygo-client.json`。安装 Mod Menu 后可从

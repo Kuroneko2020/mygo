@@ -146,7 +146,7 @@ build\libs\mygo-0.1.0.jar
 <MYGO_TEST_INSTANCE>\mods
 ```
 
-以上复制路径是通用说明；当前包隔离修复JAR已经按上方大小与SHA-256安装并复核，可以进入下一节。
+以上复制路径是通用说明；当前Stage 9C-1 + Stage 11A combined JAR已经按上方大小与SHA-256安装并复核，可以进入下一节。
 
 ## 当前下一步：Stage 9C-1 + Stage 11A combined 玩家批次
 
@@ -657,7 +657,7 @@ MyGO target-preview: pressure=...  side=...  mode=DYNAMIC
 - 可用文字格式：`测试项目｜通过/异常｜h/v/air/slope（如适用）｜发生条件`。
 - 启动失败或崩溃：发送 PCL2 错误窗口与实例下的 `logs\latest.log`。
 
-## 当前包隔离修复候选与既有阶段边界
+## 当前Stage 9C-1 + Stage 11A combined候选与既有阶段边界
 
 - 当前安装的是HEAD`e2a0db2`的Stage9C-1/11A combined候选：`610,256`字节、SHA-256 `DAB6E6FAB84E0FF862A13329560D9D3D9A3132403E3C835B5F06BAD72CEDE2F8`。fresh build为89套件/503项、双编译实际执行；旧`82C147FE...C4F9CEF`包已归档，build/installed大小与hash一致，活动MyGO JAR为1。安装后尚未启动游戏，不能把自动/安装证据写成玩家通过。
 - 当前协议1.3以bit 11 `TRIDENT_RELEASE`原子门禁Stage9C-1：Stage9B接管exact原版`BowItem`，Stage9C-1另接管无spin effect的exact普通`TridentItem`；任意Riptide/spin、三叉戟子类、弩、即时投射物、持续使用和一般复杂右键仍`BYPASS`，`PROJECTILE_USE`关闭。

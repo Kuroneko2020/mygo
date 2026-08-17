@@ -31,7 +31,7 @@
 - Consumes: `AimActionContext.rotateProjectileDirection(Object, Direction3) -> Direction3`, `mygo.mixins.json`, and compiled main `.class` output.
 - Produces: `ProjectileMixin` with no ordinary helper class in `dev.reasonix.mygo.mixin`, plus a regression test that rejects every unconfigured `.class` in that defined package.
 
-- [ ] **Step 1: Write the failing compiled-package contract test**
+- [x] **Step 1: Write the failing compiled-package contract test**
 
 Create `MixinPackageIsolationTest` with this structure:
 
@@ -109,7 +109,7 @@ class MixinPackageIsolationTest {
 }
 ```
 
-- [ ] **Step 2: Run RED and verify the real failure**
+- [x] **Step 2: Run RED and verify the real failure**
 
 Run:
 
@@ -119,7 +119,7 @@ Run:
 
 Expected: one assertion failure whose message contains `ProjectileDirectionHook`; compilation itself must succeed. This proves the test detects the exact class that caused `IllegalClassLoadError` in the real log.
 
-- [ ] **Step 3: Apply the minimal production fix**
+- [x] **Step 3: Apply the minimal production fix**
 
 In `ProjectileMixin.mygo$rotateBaseDirection`, replace the helper call with:
 
@@ -132,7 +132,7 @@ Direction3 rotated = AimActionContext.rotateProjectileDirection(
 
 Delete the package-private `ProjectileDirectionHook` declaration. Delete `ProjectileDirectionHookTest.java`; its owner, rotation, count, nested-scope, and thread assertions are already covered by `AimActionContextTest` and `AimDirectionRotationTest`.
 
-- [ ] **Step 4: Run GREEN and focused semantic tests**
+- [x] **Step 4: Run GREEN and focused semantic tests**
 
 Run:
 
@@ -142,7 +142,7 @@ Run:
 
 Expected: build success. Gradle may report no matching deleted `ProjectileDirectionHookTest`; if its exact filter makes the command fail, rerun without that final filter and record that the source file is absent. The package test must enumerate exactly `ProjectileMixin`, `ServerGamePacketListenerImplMixin`, and `ServerPlayerGameModeAccessor`.
 
-- [ ] **Step 5: Verify compile wiring and commit Task 1**
+- [x] **Step 5: Verify compile wiring and commit Task 1**
 
 Run:
 
@@ -175,11 +175,11 @@ git commit -m "fix: isolate projectile direction hook from mixin package"
 - Consumes: Task 1 commit, focused RED/GREEN evidence, the existing seven-stage diagnostics, and the named PCL2 test instance.
 - Produces: independently reviewed source, a verified/install-matched fix JAR, an archived diagnostic JAR, and one focused player test instruction.
 
-- [ ] **Step 1: Request independent read-only code review**
+- [x] **Step 1: Request independent read-only code review**
 
 Review the Task 1 commit against the written spec. The reviewer must verify: no ordinary class remains in the defined Mixin package; `Args 0..2` mapping is unchanged; direct `AimActionContext` call is safe; no protocol/gameplay expansion occurred; and the package-isolation test fails if an extra class is restored.
 
-- [ ] **Step 2: Run fresh full verification**
+- [x] **Step 2: Run fresh full verification**
 
 Run:
 
@@ -189,11 +189,11 @@ Run:
 
 Parse every `build/test-results/test/TEST-*.xml` and record suites, tests, failures, errors, and skipped. Verify `compileJava` and `compileClientJava` executed in the build output.
 
-- [ ] **Step 3: Verify the playable JAR**
+- [x] **Step 3: Verify the playable JAR**
 
 Require exactly one non-sources JAR under `build/libs`. Record its byte length and SHA-256, enumerate `jar tf`, require zero nested JARs, and re-run the common-source client-reference scan.
 
-- [ ] **Step 4: Archive and install without launching the game**
+- [x] **Step 4: Archive and install without launching the game**
 
 Resolve and validate these exact targets:
 
@@ -205,7 +205,7 @@ Archive root: C:\Users\kongd\Desktop\Agent流水线\Minecraft\模组开发\MyGO\
 
 Require zero target Minecraft/PCL2 processes. Copy the installed `6A533493...603041` JAR into a new dated archive directory, then copy the new playable JAR over the exact installed path. Verify built/installed hashes and sizes match and exactly one active MyGO JAR remains. Do not start Minecraft.
 
-- [ ] **Step 5: Update evidence documents**
+- [x] **Step 5: Update evidence documents**
 
 Record:
 
@@ -218,6 +218,12 @@ Record:
 
 Set the only next player step to: F3 on, fully stationary, exact vanilla bow, full draw, release once, save and completely exit; reply `修复一箭完成，游戏已关闭；看到箭` or `修复一箭完成，游戏已关闭；未看到箭`. Codex reads the log only for `SENT -> RESULT(FIRED)`, `projectileCount > 0`, and failure stacks; the player's same-shot observation supplies visible evidence. Do not request any other test until the log is inspected.
 
-- [ ] **Step 6: Run final consistency checks and commit Task 2**
+- [x] **Step 6: Run final consistency checks and commit Task 2**
 
 Run stale-state searches for the diagnostic SHA/current one-arrow instruction, `git diff --check`, and an independent read-only documentation review. Commit repository documents only after the evidence is exact; keep sibling `AGENTS.md` and `MYGO_DESIGN_SPEC.md` as local authority files outside the repository.
+
+### Final review evidence (2026-08-17)
+
+- Task 1 and Task 2 implementation steps are complete. Recursive subpackage hardening commit `014f7d7dd0b30d6d73c4c2b2e176f0148c5dabb3` was scoped re-reviewed; both final findings are addressed and no new breakage was found.
+- Final whole-tree verification is 83 suites / 461 tests / 0 failures / 0 errors / 0 skipped. The added regression changed only test evidence; the rebuilt playable JAR stayed byte-identical at `586,096` bytes with SHA-256 `82C147FEAE06236D56F29BCC3AA8301EC3F73E1C5197504831B4015BCC4F9CEF`, so reinstall was unnecessary.
+- The only remaining player gate is the existing one-arrow step: F3 on, fully stationary, exact vanilla bow at full draw, release once, save and fully exit; reply `修复一箭完成，游戏已关闭；看到箭` or `修复一箭完成，游戏已关闭；未看到箭`. This remains a separate player-acceptance gate, not an unfinished implementation checkbox.

@@ -22,24 +22,12 @@ abstract class ProjectileMixin {
 	)
 	private void mygo$rotateBaseDirection(Args args) {
 		Projectile projectile = (Projectile) (Object) this;
-		Direction3 rotated = ProjectileDirectionHook.rotate(
+		Direction3 rotated = AimActionContext.rotateProjectileDirection(
 				projectile.getOwner(),
 				new Direction3(args.get(0), args.get(1), args.get(2))
 		);
 		args.set(0, rotated.x());
 		args.set(1, rotated.y());
 		args.set(2, rotated.z());
-	}
-}
-
-final class ProjectileDirectionHook {
-	private ProjectileDirectionHook() {
-	}
-
-	static Direction3 rotate(Object projectileOwner, Direction3 originalDirection) {
-		return AimActionContext.rotateProjectileDirection(
-				projectileOwner,
-				originalDirection
-		);
 	}
 }
